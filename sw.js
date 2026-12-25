@@ -1,20 +1,17 @@
-// 離線殼層快取：一律網路優先（有更新、換封面立刻拿到），連不上或伺服器出錯才用快取。
-// 不攔截 docs.google.com（表單送出）。
-const CACHE = 'h14hours-v2026-12-25-1624';  // 版本戳一律 vYYYY-MM-DD-HHmm；每次改 index.html 就更新這個時間戳
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
-self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache:'reload' })))).then(() => self.skipWaiting())); });
-self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
-self.addEventListener('fetch', e => {
-  const url = new URL(e.request.url);
-  if (url.origin !== location.origin || e.request.method !== 'GET') return;
-  // 不含其他參數與 #move=，紀錄不會留在快取裡；保留圖示的 ?v=，舊圖不會冒充新圖
-  const v = url.searchParams.get('v'), key = url.origin + url.pathname + (v ? '?v=' + encodeURIComponent(v) : '');
-  const net = fetch(key, { cache:'no-cache', credentials:'same-origin' }).then(async r => { if (r.ok) try { await (await caches.open(CACHE)).put(key, r.clone()); } catch(err){} return r; /* 空間滿存不了，照樣給新的 */ }).catch(() => null);
+// 一律網路優先（換封面立刻拿到），連不上、伺服器出錯或等超過 4 秒才用快取。不攔 docs.google.com。
+const CACHE = 'h14hours-v2026-12-25-1819'; // 每次改 index.html 就更新
+const SHELL = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
+self.oninstall = e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache:'reload' })))).then(() => skipWaiting()));
+self.onactivate = e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => clients.claim()));
+self.onfetch = e => {
+  const { origin, pathname, searchParams } = new URL(e.request.url);
+  if (origin !== location.origin || e.request.method !== 'GET') return;
+  const v = searchParams.get('v'), key = origin + pathname + (v ? '?v=' + encodeURIComponent(v) : ''); // 紀錄不進快取；圖示保留版本
+  const net = fetch(key, { cache:'no-cache' }).then(async r => { if (r.ok) try { await (await caches.open(CACHE)).put(key, r.clone()); } catch {} return r; }).catch(() => {});
   e.waitUntil(net);
   e.respondWith((async () => {
-    const saved = await caches.match(key);
-    const r = await (saved ? Promise.race([net, new Promise(f => setTimeout(f, 4000, null))]) : net); // 手機裡有存就最多等 4 秒
-    if (r && r.ok) return r;
-    return saved || r || (e.request.mode === 'navigate' && await caches.match(new URL('./', self.registration.scope).href)) || Response.error();
+    const saved = await caches.match(key) || e.request.mode === 'navigate' && await caches.match('./');
+    const r = await (saved ? Promise.race([net, new Promise(f => setTimeout(f, 4e3))]) : net);
+    return r?.ok ? r : saved || r || Response.error();
   })());
-});
+};

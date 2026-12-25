@@ -6,4 +6,4 @@
 - 加到主畫面：iOS Safari「分享」→「加入主畫面」；Android Chrome 選單「安裝應用程式」。
 - 離線可先填，連線後自動送出。
 
-表單欄位若有變動，只改 `index.html` 裡的 `FORMS` / `ENTRY` 兩個常數。
+表單欄位若有變動，只改 `index.html` 裡的 `FORM` / `ENTRY` 兩個常數。

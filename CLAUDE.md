@@ -7,25 +7,25 @@
 送出仍寫回原本 5 張表單的回應試算表（走 formResponse），下游（勞務費用總表 seed 列、排班↔工時對帳 bot）完全不動。
 
 ## 時段必填＋出差（2026-10-22）
-- 時段必填（`FORM.slotRequired:true`）：只報總時數時排班 bot 對不了日曆。
+- 時段必填（寫死必填）：只報總時數時排班 bot 對不了日曆。
 - 「出差（多天）」切換：填起訖日期＋整趟時數，送出時段＝`10/18-10/22 5天`（bot `rrTripRange_` 認得）；實際工作日期要在起訖內、≤31 天。
 - 舊的只報總時數回報，由排班 bot 私訊附「補填時段」表單連結請本人補（見 roster-hours-reconcile）。
 
 ## 換封面要保留本機紀錄（2026-12-25）
 - iPhone 每個主畫面圖示各有獨立儲存空間，重新加入主畫面＝從零開始。所以舊 App 按「用 Safari 換新封面」時把姓名／幣別／常用內容／送出紀錄放進剪貼簿，新 App 首次打開按「貼回舊紀錄」合併回來，看到紀錄後才移除舊圖示。
 - 有待送筆數時不放行，先送完再換（兩邊都留待送會重複送出）。
-- 換封面照舊：換圖＋`ICON_VERSION` +1。新增 localStorage 鍵時，要搬的記得加進 `packRecords`／`importRecords`。
+- 換封面照舊：換圖＋`ICON` +1。新增 localStorage 鍵時，要搬的記得加進 `$.iconGo.onclick` 的 `d` 與 `importOld`。
 
 ## 送出規則（2026-12-25，改動前先看）
 - 先存進 `queue` 再送，確定送成功才逐筆移除；寧可重複、不可漏送。回應讀不到（no-cors），逾時或中途關 App 可能重複一筆，靠回應表核對。
 - 隱藏表單備援只給 WebKit：Chrome 連不上時 iframe 錯誤頁也會觸發 load，會把沒送到的誤標成已送出。
-- 確認頁送的是開啟當下的快照 `confirming`，取消即作廢。提醒（幾天前／重疊／填過／合計不符）只顯示、不擋、不進資料。
+- 確認頁送的是開啟當下的快照 `draft`，不重讀表單。提醒（幾天前／重疊／填過／合計不符）只顯示、不擋、不進資料。
 - 切回 App 時，整張表單空白才把日期換成今天。
-- 舊圖示（`iconAsk` < `ICON_VERSION`）不給「貼回舊紀錄」，否則會貼給自己再叫人刪掉唯一一份。
+- 舊圖示（`iconAsk` < `ICON`）不給「貼回舊紀錄」，否則會貼給自己再叫人刪掉唯一一份。
 
 ## 範圍鐵則
 - 純靜態：index.html + manifest.webmanifest + sw.js + 圖示，無後端、無金鑰。
-- 不新增任何 Google 端資源；表單結構若改（entry ID 變動），只改 index.html 的 FORMS / ENTRY 兩個常數。
+- 不新增任何 Google 端資源；表單結構若改（entry ID 變動），只改 index.html 的 FORM / ENTRY 兩個常數。
 
 ## 退場條件
 表單改用 AppSheet 或其他系統時：關 GitHub Pages、repo 封存。
