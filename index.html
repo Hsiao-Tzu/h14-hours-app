@@ -250,6 +250,7 @@ function slotsText(slots){ return slots.map(([s,e]) => `${s}-${e}`).join(', '); 
 let trip = false, beforeTrip = null; // 按出差前的時數，取消時還原（誤按不會讓自動計算停掉）
 function setTrip(on){
   if (on && !trip) beforeTrip = { manual:hoursManual, hours:el.hours.value };
+  if (on && !trip) el.hours.value = ''; // 一天的時數不能當整趟的
   const back = !on && trip ? beforeTrip : null;
   trip = on; el.tripBtn.setAttribute('aria-pressed', on);
   el.slotBox.style.display = on ? 'none' : ''; el.tripBox.style.display = on ? '' : 'none';
@@ -283,7 +284,10 @@ function recalc(){
   }
   el.hoursAuto.style.display = hoursManual ? 'none' : '';
 }
-el.hours.addEventListener('input', () => { hoursManual = el.hours.value !== ''; if(!hoursManual) recalc(); else el.hoursAuto.style.display='none'; });
+// 打字途中（含刪光）不自動補，離開欄位還是空的才恢復自動，否則刪掉 8 改打 5 會變 85
+el.hours.addEventListener('input', () => { hoursManual = true; el.hoursAuto.style.display = 'none'; });
+function settleHours(){ if (!trip && el.hours.value === ''){ hoursManual = false; recalc(); } }
+el.hours.addEventListener('blur', settleHours);
 el.name.addEventListener('input', () => store.set('name', el.name.value.trim()));
 el.addSlot.onclick = () => addSlot();
 
@@ -315,8 +319,9 @@ function collect(){
   if (!date) problems.push('日期');
   if (!content) problems.push('勞務內容');
   if (trip){ if (!el.tripFrom.value || !el.tripTo.value) problems.push('出差起訖'); }
+  else if ([...el.slots.children].some(d => { const [s, e] = d.querySelectorAll('input'); return !s.value !== !e.value; })) problems.push('時段的開始或結束（有一段只填了一半）');
   else if (f.slotRequired && !slots.length) problems.push('時段');
-  if (!hours || !(parseFloat(hours) > 0)) problems.push('時數');
+  if (!hours || !(parseFloat(hours) > 0)) problems.push(trip ? '時數（整趟合計）' : '時數');
   if (!amount || !(parseFloat(amount) >= 0)) problems.push('金額');
   return { f, name, date, content, slots: trip ? [] : slots, trip, hours, amount, problems };
 }
@@ -405,7 +410,9 @@ function markErr(ts, err){
   const it = h.find(x => x.ts === ts); if (it){ it.err = err; store.set('history', h); }
 }
 
+let confirming = null; // 確認頁上那一筆；按確認時送的就是它，不重讀表單
 el.submit.onclick = () => {
+  settleHours();
   const r = collect();
   if (r.problems.length){ el.err.textContent = '還沒填：' + r.problems.join('、'); return; }
   const di = dateIssue(r.date, r.slots) || (r.trip ? tripIssue(r.date) : ''); if (di){ el.err.textContent = di; return; }
@@ -414,16 +421,17 @@ el.submit.onclick = () => {
     ['姓名', r.name], ['日期', r.date], ['勞務內容', r.content],
     ['時段', slotValue(r) || '（無）'], ['時數', r.hours + ' 小時'], ['金額', `${currency} ${r.amount}`]
   ].map(([k,v]) => `<dt>${k}</dt><dd>${escapeHtml(v)}</dd>`).join('');
+  confirming = { r, currency, slots:slotValue(r), params:buildParams(r).toString() };
   openSheet();
 };
 let directSend = false; // 存不進手機、只能當場送時，確認頁不能關
 el.cancel.onclick = el.sheetBg.onclick = () => { if (!directSend) closeSheet(); };
 el.confirm.onclick = async () => {
-  const r = collect(); if (r.problems.length || dateIssue(r.date, r.slots) || (r.trip && tripIssue(r.date))){ closeSheet(); el.err.textContent = '這筆沒有送出，請檢查日期和時段後再按一次「送出」。'; return; }
+  if (!confirming) return;
+  const { r, params, slots, currency } = confirming; confirming = null;
   el.confirm.disabled = true;
   const ts = Date.now();
-  const params = buildParams(r).toString();
-  const rec = { ts, name:r.name, date:r.date, content:r.content, slots:slotValue(r), hours:r.hours, amount:r.amount, currency, status:'queued' };
+  const rec = { ts, name:r.name, date:r.date, content:r.content, slots, hours:r.hours, amount:r.amount, currency, status:'queued' };
   const item = { ts, formId:r.f.id, params }, q = store.get('queue', []); q.push(item);
   const saved = store.set('queue', q);
   if (saved){ // 存好就清空表單，送出在背後進行，可以馬上填下一筆
@@ -446,6 +454,7 @@ function resetEntry(){
   el.content.value = ''; el.amount.value = ''; el.slots.innerHTML = ''; addSlot();
   el.tripFrom.value = ''; el.tripTo.value = ''; setTrip(false);
   hoursManual = false; recalc();
+  if (!dateTouched) el.date.value = todayLocal(); // 確認頁開著跨過午夜時，下一筆要換成今天
 }
 function rememberContent(c){
   const list = store.get('contents', []).filter(x => x !== c); list.unshift(c); store.set('contents', list.slice(0, 12)); renderContents();
@@ -587,8 +596,8 @@ function maybeShowReinstall(isStandalone){
 }
 
 // ===== UI 小工具 =====
-function openSheet(){ el.sheetBg.classList.add('show'); el.sheet.classList.add('show'); }
-function closeSheet(){ el.sheetBg.classList.remove('show'); el.sheet.classList.remove('show'); if (heldToast){ toast(heldToast); heldToast = ''; } }
+function openSheet(){ if (document.activeElement) document.activeElement.blur(); document.querySelector('main').inert = true; el.sheetBg.classList.add('show'); el.sheet.classList.add('show'); }
+function closeSheet(){ document.querySelector('main').inert = false; el.sheetBg.classList.remove('show'); el.sheet.classList.remove('show'); if (heldToast){ toast(heldToast); heldToast = ''; } }
 // 確認頁開著時先不跳前一筆的結果，免得被當成現在這筆
 let heldToast = ''; function resultToast(msg){ if (el.sheet.classList.contains('show')) heldToast = msg; else toast(msg); }
 let toastT; function toast(msg){ el.toast.textContent = msg; el.toast.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.toast.classList.remove('show'), 2600); }
