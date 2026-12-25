@@ -165,7 +165,7 @@ function viaForm(url, body){ // 隱藏 iframe＋表單，不受 CORS 限制
   const box = document.createElement('div'), id = 'f' + Math.random(); box.hidden = true;
   box.innerHTML = `<iframe name="${id}"></iframe><form method="post" action="${esc(url)}" target="${id}">${[...body].map(([k, v]) => `<input name="${esc(k)}" value="${esc(v)}">`).join('')}</form>`;
   document.body.append(box);
-  return new Promise((ok, no) => { setTimeout(no, 15e3, 'timeout'); setTimeout(() => { box.firstChild.onload = ok; box.lastChild.submit(); }, 120); })
+  return new Promise((ok, no) => { setTimeout(no, 15e3); setTimeout(() => { box.firstChild.onload = ok; box.lastChild.submit(); }, 120); })
     .finally(() => box.remove());
 }
 function send(item, force){ // 同一筆同時只有一個人在送：同頁用 busy，多分頁用 locks
@@ -264,7 +264,7 @@ document.onvisibilitychange = () => {
 };
 
 // ===== 換封面搬紀錄：iPhone 每個主畫面圖示各有獨立儲存空間，用剪貼簿從舊圖示搬到新圖示 =====
-const old = () => get('iconAsk', 1) < ICON, empty = () => !get('name') && !history_().length;
+const empty = () => !get('name') && !history_().length, old = () => get('iconAsk', empty() ? ICON : 1) < ICON;
 const home = new URL('./', location).href;
 function show(id){ // 四塊提示一次只開一塊；沒給 id＝全收起來
   document.querySelectorAll('aside').forEach(a => a.hidden = a.id !== id);
@@ -279,7 +279,7 @@ function importOld(text){ // 合併不覆蓋。回傳要顯示的錯誤
   try {
     d = JSON.parse(decodeURIComponent(/#move=([\w%.!~*'()-]+)/.exec(text)[1])); name = `${d.name ?? ''}`; contents = [...get('contents', []), ...d.contents.map(String)];
     moved = d.history.filter(valid).map(x => ['sent', 'done'].includes(x.status) ? x : { ...x, status:'lost' });
-  } catch { moved = null; }
+  } catch {}
   if (!moved || !name && !moved.length) return (moved ? '複製到的是空的紀錄。' : '這不是舊紀錄。') + '請打開舊圖示，按「用 Safari 換新封面」，跳到 Safari 後不用再加入主畫面，直接回到這裡再貼一次。舊圖示裡找不到那個按鈕的話，滑到頁面最下面找；還是沒有，就把舊的 App 往上滑掉關閉，再重新打開。';
   const all = new Map([...moved, ...history_()].map(x => [x.ts, x]));
   if (!set('history', [...all.values()].sort((a, b) => b.ts - a.ts).slice(0, 30))) return '手機空間不足，紀錄沒有存進來。舊圖示先不要刪，清出空間後再按一次。';
@@ -293,7 +293,7 @@ function importOld(text){ // 合併不覆蓋。回傳要顯示的錯誤
 }
 function paste(text){ const e = importOld(text); if (e){ $.pasteMsg.textContent = e; $.pasteBox.hidden = false; } }
 $.skip.onclick = () => { set('restoreAsk', false); show(); };
-$.pasteLink.onclick = () => show('restore');
+$.pasteLink.onclick = () => show(old() && !empty() ? 'iconNotice' : 'restore'); // 開著時才填了資料，也不給舊圖示貼回
 $.gotIt.onclick = () => show();
 $.pasteBox.oninput = () => $.pasteBox.value && paste($.pasteBox.value);
 $.paste.onclick = async () => { let t; try { t = await navigator.clipboard.readText(); } catch {} paste(t); };

@@ -1,6 +1,6 @@
 # 紀錄時數（手機版）
 
-好意思文化 5 張「紀錄時數」Google Forms 的手機單頁 App。送出直接寫回原本表單的回應試算表。
+好意思文化「紀錄時數」Google 表單的手機單頁 App。送出直接寫進表單的回應試算表。
 
 - 正式網址：https://hsiao-tzu.github.io/h14-hours-app/
 - 加到主畫面：iOS Safari「分享」→「加入主畫面」；Android Chrome 選單「安裝應用程式」。
