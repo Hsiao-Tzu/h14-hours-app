@@ -99,8 +99,9 @@
 </header>
 <main>
   <div class="notice" id="iconNotice" role="status">
-    <b>這是舊圖示，App 封面換新了</b><img class="newicon" src="icon-192.png" alt="新圖示">
-    <div>iPhone 不會自動換圖。按下面的按鈕，照畫面上的步驟做就好（約 30 秒），姓名和送出紀錄會一起帶過去。已經換好的話，請改用新圖示，並把這個舊的移除。</div>
+    <b>App 封面換新了，你現在打開的是舊圖示</b>
+    <div>iPhone 不會自動換圖。按下面的按鈕，照畫面上的步驟做就好（約 30 秒），姓名和送出紀錄會一起帶過去。</div>
+    <div>已經換好的話，請改用<b>新圖示</b>（長這樣：<img class="newicon" alt="新圖示">），再把圖案不一樣的那個舊的刪掉。</div>
     <div class="row"><button type="button" id="iconGo">用 Safari 換新封面</button><button type="button" class="sec" id="iconNoticeOk">明天再說</button></div>
     <div class="err" id="iconMsg" role="alert"></div>
   </div>
@@ -109,8 +110,8 @@
     <ol class="steps">
       <li>點 Safari 的<b>「分享」</b>（方框加向上箭頭；新版 iPhone 先點右下<b>「⋯」</b>再點「分享」）</li>
       <li>往下滑，點<b>「加入主畫面」</b>→ 右上角<b>「加入」</b>（有看到「打開為網頁 App」就保持開啟）</li>
-      <li>回到主畫面，打開<b>新的圖示</b><img class="newicon" src="icon-192.png" alt="新圖示">，按<b>「貼回舊紀錄」</b>（iPhone 問要不要貼上時，點「貼上」）</li>
-      <li>看到「已貼回」之後，才<b>長按舊圖示</b>→「刪除書籤」（有些版本寫「移除 App」）</li>
+      <li>回到主畫面，打開<b>新的圖示</b><img class="newicon" alt="新圖示">，按<b>「貼回舊紀錄」</b>（iPhone 問要不要貼上時，點「貼上」）</li>
+      <li>看到「已貼回」之後，才<b>長按圖案不一樣的舊圖示</b>→「刪除書籤」（有些版本寫「移除 App」）</li>
     </ol>
     <div class="hint">做完之前先不要複製別的東西。沒貼成功也沒關係：舊圖示還在，打開它再按一次「用 Safari 換新封面」，然後直接回新圖示貼上，不用再加入一次。</div>
   </div>
@@ -120,8 +121,8 @@
       <div id="restoreManual" hidden style="margin-top:8px"><input id="restoreText" type="text" placeholder="長按這裡，選「貼上」" autocomplete="off" aria-label="貼上舊紀錄"></div>
       <div class="err" id="restoreErr" role="alert"></div>
     </div>
-    <div id="restoreDone" hidden><b id="restoreCount"></b>（在頁面最下方「最近送出」）
-      <div>最後一步：回主畫面，長按<b>舊圖示</b>→「刪除書籤」（有些版本寫「移除 App」）。</div>
+    <div id="restoreDone" hidden><b id="restoreCount"></b>
+      <div>最後一步：回主畫面，長按<b>舊圖示</b>（不是這個<img class="newicon" alt="新圖示">）→「刪除書籤」（有些版本寫「移除 App」）。</div>
       <div class="row"><button type="button" id="restoreOk">知道了</button></div>
     </div>
   </div>
@@ -169,7 +170,7 @@
   </section>
 
   <p class="install" id="installHint"></p>
-  <p class="install"><button type="button" class="link" id="iconLink" hidden>換新封面</button><button type="button" class="link" id="restoreLink" hidden>貼回舊紀錄</button></p>
+  <p class="install"><button type="button" class="link" id="iconLink" hidden>用 Safari 換新封面</button><button type="button" class="link" id="restoreLink" hidden>貼回舊紀錄</button></p>
 </main>
 
 <div class="sheet-bg" id="sheetBg"></div>
@@ -191,7 +192,7 @@ const ICON_VERSION = 4; // 換封面圖時 +1，已裝在 iPhone 主畫面的人
 
 // ===== 儲存 =====
 const store = {
-  get(k, d){ try{ const v = localStorage.getItem(KEY+k); return v===null? d : JSON.parse(v); }catch(e){ return d; } },
+  get(k, d){ try{ const v = localStorage.getItem(KEY+k); if (v === null) return d; const o = JSON.parse(v); return !Array.isArray(d) ? o : Array.isArray(o) ? o.filter(x => x !== null) : d; }catch(e){ return d; } }, // 該是清單的一定回清單
   set(k, v){ try{ localStorage.setItem(KEY+k, JSON.stringify(v)); return true; }catch(e){ return false; } } // 回傳有沒有真的存進去
 };
 
@@ -224,6 +225,7 @@ function renderCurrency(){
 function addSlot(start='', end=''){
   const d = document.createElement('div'); d.className='slot';
   d.innerHTML = `<input type="time" step="1800" value="${start}" aria-label="開始"><span class="tilde">～</span><input type="time" step="1800" value="${end}" aria-label="結束"><button type="button" class="x" aria-label="刪除">×</button>`;
+  const [si, ei] = d.querySelectorAll('input'); si.value = start; ei.value = end; // iPhone 會把上一列填過的時間一起帶過來，要明確設回
   d.querySelector('.x').onclick = () => { d.remove(); if(!el.slots.children.length) addSlot(); recalc(); };
   d.querySelectorAll('input').forEach(i => i.addEventListener('input', recalc));
   el.slots.appendChild(d);
@@ -331,10 +333,10 @@ function buildParams(r){
 }
 // 表單備援只給 WebKit（iPhone 全部瀏覽器、Mac Safari）：Chrome 連不上時 iframe 的錯誤頁也會觸發 load，會把沒送到的當成已送出
 const FORM_FALLBACK = 'GestureEvent' in window || /iphone|ipad|ipod/i.test(navigator.userAgent);
-async function post(formId, paramsString){
-  if (!navigator.onLine) throw new Error('沒有網路');
+async function post(formId, paramsString, force){
+  if (!force && !navigator.onLine) throw new Error('沒有網路');
   const url = `https://docs.google.com/forms/d/e/${formId}/formResponse`;
-  const ac = new AbortController(); let late = false; const t = setTimeout(() => { late = true; ac.abort(); }, 20000);
+  const ac = new AbortController(); let late = false; const t = setTimeout(() => { late = true; ac.abort(); }, 60000);
   try { await fetch(url, { method:'POST', mode:'no-cors', body:new URLSearchParams(paramsString), signal:ac.signal }); return 'fetch'; }
   catch(e1){
     if (late) throw new Error('等太久沒有回應'); // 可能其實送到了，不再馬上用備援多送一次
@@ -359,26 +361,34 @@ function postViaForm(url, paramsString){
 }
 
 // 待送的規則：先存進 queue 再送，確定送成功才移除那一筆。送到一半關掉 App 也不會漏。
-const inFlight = new Set();
+const inFlight = new Map(); // ts → 正在送的那次
 const pending = ts => store.get('queue', []).some(x => x.ts === ts);
-// 送一筆。同一筆同時只會有一個人在送（同頁用 inFlight，多分頁用 navigator.locks）
-async function sendItem(item){
-  if (inFlight.has(item.ts)) return;
-  inFlight.add(item.ts);
+const NOT_SENT = '還沒送出，先存在這支手機。有網路時再打開這個 App 就會補送，右上角沒有「待送」才算送完。';
+// 送一筆。同一筆同時只會有一個人在送（同頁用 inFlight，多分頁用 navigator.locks）；force＝本人按重送，手機說沒網路也照試
+function sendItem(item, force){
+  if (inFlight.has(item.ts)) return inFlight.get(item.ts);
   const run = async () => {
     if (!pending(item.ts)) return; // 別的分頁已經送掉
     try {
-      const via = await post(item.formId, item.params);
+      const via = await post(item.formId, item.params, force);
       store.set('queue', store.get('queue', []).filter(x => x.ts !== item.ts)); markSent(item.ts, via);
     } catch(e){ markErr(item.ts, String(e && e.message || e)); }
   };
-  try {
-    if (navigator.locks) await navigator.locks.request('h14hours-' + item.ts, { ifAvailable:true }, l => l ? run() : undefined);
-    else await run();
-  } finally { inFlight.delete(item.ts); renderHist(); renderStatus(); }
+  const p = (async () => {
+    try {
+      if (navigator.locks) await navigator.locks.request('h14hours-' + item.ts, { ifAvailable:true }, l => l ? run() : undefined);
+      else await run();
+    } finally {
+      inFlight.delete(item.ts); renderHist(); renderStatus();
+      if (el.err.textContent === NOT_SENT && !store.get('queue', []).length) el.err.textContent = '';
+    }
+  })();
+  inFlight.set(item.ts, p); return p;
 }
 let flushing = null;
-function flushQueue(){ return flushing || (flushing = (async () => { for (const item of store.get('queue', [])) await sendItem(item); })().finally(() => { flushing = null; })); }
+function flushQueue(force){ return flushing || (flushing = (async () => { for (const item of store.get('queue', [])) await sendItem(item, force); })().finally(() => { flushing = null; })); }
+// 網路恢復、或從背景切回來：等正在送的結束，還有剩就再補送一輪
+async function wake(){ renderStatus(); await Promise.allSettled([flushing, ...inFlight.values()]); if (navigator.onLine) await flushQueue(); }
 // 舊版的漏洞會留下「顯示待送出、但待送清單裡沒有」的紀錄：不自動重送（怕本人已補填），改成請本人核對
 function flagLost(){
   const h = store.get('history', []); let hit = false;
@@ -405,7 +415,8 @@ el.submit.onclick = () => {
   ].map(([k,v]) => `<dt>${k}</dt><dd>${escapeHtml(v)}</dd>`).join('');
   openSheet();
 };
-el.cancel.onclick = closeSheet; el.sheetBg.onclick = closeSheet;
+let directSend = false; // 存不進手機、只能當場送時，確認頁不能關
+el.cancel.onclick = el.sheetBg.onclick = () => { if (!directSend) closeSheet(); };
 el.confirm.onclick = async () => {
   const r = collect(); if (r.problems.length || dateIssue(r.date, r.slots) || (r.trip && tripIssue(r.date))){ closeSheet(); return; }
   el.confirm.disabled = true;
@@ -414,16 +425,19 @@ el.confirm.onclick = async () => {
   const rec = { ts, name:r.name, date:r.date, content:r.content, slots:slotValue(r), hours:r.hours, amount:r.amount, currency, status:'queued' };
   const item = { ts, formId:r.f.id, params }, q = store.get('queue', []); q.push(item);
   const saved = store.set('queue', q);
-  let sent = false;
-  if (saved){
-    const h = store.get('history', []); h.unshift(rec); store.set('history', h.slice(0, 30)); renderHist(); renderStatus();
-    await sendItem(item); sent = !pending(ts);
-  } else { try { await post(item.formId, params); sent = true; } catch(e){} }
-  el.confirm.disabled = false; closeSheet();
-  if (!saved && !sent){ el.err.textContent = '沒有送出，手機空間不足也存不起來。內容還在畫面上，請連上網路後再送一次。'; return; }
-  rememberContent(r.content);
-  toast(sent ? '已送出' : '還沒送出，已存在這支手機，連上網路會自動補送');
-  resetEntry(); renderHist(); renderStatus();
+  if (saved){ // 存好就清空表單，送出在背後進行，可以馬上填下一筆
+    const h = store.get('history', []); h.unshift(rec); store.set('history', h.slice(0, 30));
+    rememberContent(r.content); closeSheet(); resetEntry(); el.confirm.disabled = false; renderHist(); renderStatus();
+    toast('送出中…');
+    await sendItem(item);
+    if (pending(ts)){ toast('還沒送出，已存在這支手機'); el.err.textContent = NOT_SENT; } else toast('已送出');
+    return;
+  }
+  let sent = false; directSend = true; el.confirm.textContent = '送出中，請稍候…';
+  try { await post(item.formId, params); sent = true; } catch(e){}
+  directSend = false; el.confirm.textContent = '確認送出'; el.confirm.disabled = false; closeSheet();
+  if (!sent){ el.err.textContent = '沒有送出，手機空間不足也存不起來。內容還在畫面上，請連上網路後再送一次。'; return; }
+  resetEntry(); toast('已送出');
 };
 
 function resetEntry(){
@@ -439,9 +453,13 @@ function renderContents(){
 }
 function renderHist(){
   const h = store.get('history', []);
-  el.hist.innerHTML = h.length ? h.map(x => `<li><div><div>${escapeHtml(x.date)}｜${escapeHtml(x.hours)} h｜${escapeHtml(x.currency || 'TWD')} ${escapeHtml(x.amount)}</div><div class="l">${escapeHtml(x.content)}${x.slots ? '｜'+escapeHtml(x.slots) : ''}</div></div><span class="badge ${x.status==='sent'?'':'q'}">${x.status==='sent'?'已送出':x.status==='lost'?'請核對':'待送出'}</span></li>${x.status==='lost' ? '<li class="l" style="padding-top:0;border:none;color:var(--danger)">這筆可能沒送到，請跟公司確認；沒收到再重填一次。</li>' : x.err ? `<li class="l" style="padding-top:0;border:none;color:var(--danger)">錯誤：${escapeHtml(x.err)}</li>` : ''}`).join('')
+  el.hist.innerHTML = h.length ? h.map(x => `<li><div><div>${escapeHtml(x.date)}｜${escapeHtml(x.hours)} h｜${escapeHtml(x.currency || 'TWD')} ${escapeHtml(x.amount)}</div><div class="l">${escapeHtml(x.content)}${x.slots ? '｜'+escapeHtml(x.slots) : ''}</div></div><span class="badge ${x.status==='sent'||x.status==='done'?'':'q'}">${x.status==='sent'?'已送出':x.status==='lost'?'請核對':x.status==='done'?'已核對':inFlight.has(x.ts)?'送出中':'待送出'}</span></li>${x.status==='lost' ? `<li class="l" style="padding-top:0;border:none;color:var(--danger)"><span>這筆可能沒送到，請先問公司有沒有收到。有收到就按「已處理」；沒收到請重填一次，再按「已處理」。</span><button type="button" class="chip" style="flex:none;align-self:center" data-done="${Number(x.ts)}">已處理</button></li>` : x.err ? `<li class="l" style="padding-top:0;border:none;color:var(--danger)">錯誤：${escapeHtml(x.err)}</li>` : ''}`).join('')
     : '<li class="l">還沒有紀錄</li>';
 }
+el.hist.addEventListener('click', e => {
+  const ts = e.target.dataset && e.target.dataset.done; if (!ts) return;
+  const h = store.get('history', []), it = h.find(x => String(x.ts) === ts); if (it){ it.status = 'done'; delete it.err; store.set('history', h); } renderHist();
+});
 function renderStatus(){
   const q = store.get('queue', []).length;
   const on = navigator.onLine;
@@ -449,7 +467,7 @@ function renderStatus(){
   el.statusText.textContent = (on ? '連線中' : '離線') + (q ? `・待送 ${q} 筆` : '');
   el.retry.style.display = q ? '' : 'none';
 }
-async function retryQueue(){ el.retry.disabled = true; el.retry.textContent = '重送中…'; await flushQueue(); el.retry.disabled = false; el.retry.textContent = '重送'; toast(store.get('queue', []).length ? '還是失敗，錯誤已列在下方' : '已全部送出'); }
+async function retryQueue(){ el.retry.disabled = true; el.retry.textContent = '重送中…'; await flushQueue(true); el.retry.disabled = false; el.retry.textContent = '重送'; toast(store.get('queue', []).length ? '還是失敗，錯誤已列在下方' : '已全部送出'); }
 
 // ===== 封面版本提示（iPhone 主畫面圖示不會自動更新）=====
 function maybeShowIconHint(isStandalone, isIOS){
@@ -509,7 +527,7 @@ function unpackRecords(text){
 }
 // 合併不覆蓋：新 App 已經填的姓名、已送的紀錄都保留
 function importRecords(d){
-  const seen = new Set(), hist = store.get('history', []).concat(d.history.filter(x => x && Number.isFinite(x.ts) && (x.status === 'sent' || x.status === 'lost')))
+  const seen = new Set(), hist = store.get('history', []).concat(d.history.filter(x => x && Number.isFinite(x.ts) && ['sent', 'lost', 'done'].includes(x.status)))
     .filter(x => !seen.has(x.ts) && seen.add(x.ts)).sort((a, b) => b.ts - a.ts).slice(0, 30);
   if (!store.set('history', hist)) return false;
   store.set('contents', [...new Set(store.get('contents', []).concat(d.contents.filter(x => typeof x === 'string')))].slice(0, 12));
@@ -521,15 +539,21 @@ function importRecords(d){
 // 回傳 true＝正在問要不要貼回，這時不顯示換封面提示（還沒貼回就再換，會把空的紀錄蓋過去）
 function maybeShowRestore(isStandalone, isIOS){
   if (!isStandalone || !isIOS) return false;
+  const empty = () => !store.get('name', '') && !store.get('history', []).length;
+  if (store.get('iconAsk', null) === null && empty()) store.set('iconAsk', ICON_VERSION); // 全新加入的，圖示就是這一版
+  // 舊圖示不給貼回：貼給自己會顯示成功，接著就把唯一一份紀錄刪了
+  const isOld = (store.get('iconAsk', null) ?? 1) < ICON_VERSION;
+  if (isOld && !empty()) return false;
   const box = $('restore'), err = t => { $('restoreErr').textContent = t; };
-  const AGAIN = '請打開舊圖示，按「用 Safari 換新封面」，跳到 Safari 後不用再加入主畫面，直接回到這裡再貼一次。舊圖示裡找不到那個按鈕的話，先把舊的 App 往上滑掉關閉，再重新打開。';
+  const AGAIN = '請打開舊圖示，按「用 Safari 換新封面」，跳到 Safari 後不用再加入主畫面，直接回到這裡再貼一次。舊圖示裡找不到那個按鈕的話，滑到頁面最下面找；還是沒有，就把舊的 App 往上滑掉關閉，再重新打開。';
   const open = () => { $('restoreAskBox').hidden = false; $('restoreDone').hidden = true; $('restoreManual').hidden = true; $('restoreText').value = ''; err(''); box.classList.add('show'); $('restoreLink').hidden = true; };
-  const close = () => { store.set('restoreAsk', false); box.classList.remove('show'); $('restoreLink').hidden = false; };
+  const close = () => { store.set('restoreAsk', false); box.classList.remove('show'); $('restoreLink').hidden = isOld; };
   const take = text => {
     const d = unpackRecords(text); if (!d) return false;
     if (!d.name && !d.history.length){ err('複製到的是空的紀錄。' + AGAIN); return true; }
     if (!importRecords(d)){ err('手機空間不足，紀錄沒有存進來。舊圖示先不要刪，清出空間後再按一次。'); return true; }
-    close(); $('restoreCount').textContent = `已貼回 ${d.history.length} 筆送出紀錄`;
+    close(); const n = store.get('history', []).filter(x => d.history.some(y => y && y.ts === x.ts)).length; // 只算真的存進來的
+    $('restoreCount').textContent = n ? `已貼回 ${n} 筆送出紀錄（在頁面最下方「最近送出」）` : '已貼回姓名（舊圖示裡沒有送出紀錄）';
     $('restoreAskBox').hidden = true; $('restoreDone').hidden = false; box.classList.add('show');
     try { navigator.clipboard.writeText(new URL('./', location.href).href).catch(() => {}); } catch(e){} // 剪貼簿裡有金額，用完蓋掉
     return true;
@@ -545,10 +569,9 @@ function maybeShowRestore(isStandalone, isIOS){
     err(text === null ? '沒有讀到，請長按上面的格子選「貼上」。' : '剪貼簿裡沒有舊紀錄。' + AGAIN);
   };
   // 沒有任何資料、也還沒貼回或略過的主畫面 App 才主動問；其他人用頁尾的「貼回舊紀錄」
-  if (store.get('restoreAsk', null) === null && !store.get('name', '') && !store.get('history', []).length) store.set('restoreAsk', true);
+  if (store.get('restoreAsk', null) === null && empty()) store.set('restoreAsk', true);
   if (!store.get('restoreAsk', false)){ $('restoreLink').hidden = false; return false; }
-  if (store.get('iconAsk', null) === null) store.set('iconAsk', ICON_VERSION); // 全新加入的，圖示就是這一版
-  open(); return true;
+  open(); return empty();
 }
 // Safari 端（?reinstall=1）：顯示步驟，並把網址還原成首頁，避免加入主畫面時帶著參數
 function maybeShowReinstall(isStandalone){
@@ -569,13 +592,17 @@ function escapeHtml(s){ return (s !== null && typeof s === 'object' ? '' : Strin
 
 // ===== 啟動 =====
 (function init(){
+  // 圖示網址帶封面版本，舊快取不會拿舊圖冒充新圖示
+  document.querySelectorAll('.newicon').forEach(i => { i.src = 'icon-192.png?v=' + ICON_VERSION; });
+  document.querySelector('link[rel="apple-touch-icon"]').href = 'apple-touch-icon.png?v=' + ICON_VERSION;
   flagLost();
   el.name.value = store.get('name', '');
   el.date.value = todayLocal();
   renderProjects(); renderCurrency(); addSlot(); renderContents(); renderHist(); renderStatus(); recalc();
   el.retry.onclick = retryQueue;
-  window.addEventListener('online', () => { renderStatus(); (flushing || Promise.resolve()).then(flushQueue); });
+  window.addEventListener('online', wake);
   window.addEventListener('offline', renderStatus);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); });
   flushQueue();
   const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
