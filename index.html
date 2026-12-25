@@ -224,11 +224,11 @@ $.submit.onclick = () => {
   $.sheet.showModal(); $.ok.disabled = true; setTimeout(() => $.ok.disabled = false, 400); // 連點「送出」不會直接按到確認
 };
 $.sheet.onclick = e => { if (e.target === $.sheet) $.sheet.close(); };
-$.sheet.onclose = () => { $.submit.blur(); if (held) toast(held); held = ''; };
+$.sheet.onclose = () => { if (held) toast(held); held = ''; };
 $.ok.onclick = async () => {
   if (!draft) return;
   const r = draft, ts = Date.now(), item = { ts, formId:FORM, params:params(r) };
-  draft = null;
+  draft = null; held = ''; $.sheet.close(); $.submit.blur(); // 焦點會回到「送出」，連按 Enter 會再按一次
   if (set('queue', [...queue(), item])){ // 存好就清空表單，送出在背後進行，可以馬上填下一筆
     set('history', [{ ts, ...r, status:'queued' }, ...history_()].slice(0, 30));
     set('contents', [...new Set([r.content, ...get('contents', [])])].slice(0, 12));
