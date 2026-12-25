@@ -433,9 +433,14 @@ el.submit.onclick = () => {
   el.err.textContent = '';
   const total = Math.round(r.slots.reduce((a, x) => a + slotHours(x), 0) * 100) / 100;
   const mismatch = !r.trip && Math.abs(total - parseFloat(r.hours)) > 0.01 ? `（時段合計是 ${total} 小時，請確認）` : ''; // 可能是扣休息，只提醒不擋
+  // 以下都只提醒、不擋，也不會進到送出的資料
+  const ago = Math.round((Date.parse(todayLocal()) - Date.parse(r.date)) / 86400000), sv = slotValue(r);
+  const iv = r.slots.map(x => { const [h, m] = x[0].split(':').map(Number); return [h*60 + m, h*60 + m + slotHours(x)*60]; }).sort((a, b) => a[0] - b[0]);
+  const overlap = iv.some((x, i) => iv.slice(0, i).some(y => x[0] < y[1])) ? '（時段有重疊，請確認）' : '';
+  const dup = store.get('history', []).some(x => ['sent', 'queued'].includes(x.status) && x.name === r.name && x.date === r.date && x.slots === sv && x.content === r.content) ? '（最近已填過一樣的，請確認沒有重複）' : '';
   el.sum.innerHTML = [
-    ['姓名', r.name], ['日期', r.date], ['勞務內容', r.content],
-    ['時段', slotValue(r) || '（無）'], ['時數', r.hours + ' 小時' + mismatch], ['金額', `${currency} ${r.amount}`]
+    ['姓名', r.name], ['日期', r.date + (ago ? `（${ago} 天前）` : '')], ['勞務內容', r.content + dup],
+    ['時段', (sv || '（無）') + overlap], ['時數', r.hours + ' 小時' + mismatch], ['金額', `${currency} ${r.amount}`]
   ].map(([k,v]) => `<dt>${k}</dt><dd>${escapeHtml(v)}</dd>`).join('');
   confirming = { r, currency, slots:slotValue(r), params:buildParams(r).toString() };
   openSheet();
