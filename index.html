@@ -156,7 +156,7 @@
         <input id="amount" type="number" inputmode="decimal" step="1" min="0" style="width:140px;text-align:right"></div>
     </div>
     <div class="chips" id="currency" style="margin-top:10px;justify-content:flex-end"></div>
-    <div class="hint">時數＝各時段自動加總，可手動改；清空即恢復自動。</div>
+    <div class="hint" id="hoursHint">時數＝各時段自動加總，可手動改；清空即恢復自動。</div>
   </section>
 
   <div class="err" id="pendMsg" role="status" style="min-height:0"></div>
@@ -175,7 +175,7 @@
 </main>
 
 <div class="sheet-bg" id="sheetBg"></div>
-<div class="sheet" id="sheet" role="dialog" aria-modal="true">
+<div class="sheet" id="sheet" inert role="dialog" aria-modal="true">
   <h2>確認送出</h2>
   <dl class="sum" id="sum"></dl>
   <button class="primary" id="confirm" type="button">確認送出</button>
@@ -252,6 +252,7 @@ function setTrip(on){
   if (on && !trip) beforeTrip = { manual:hoursManual, hours:el.hours.value };
   if (on && !trip) el.hours.value = ''; // 一天的時數不能當整趟的
   const back = !on && trip ? beforeTrip : null;
+  $('hoursHint').textContent = on ? '出差不會自動算，請自己填整趟的總時數。' : '時數＝各時段自動加總，可手動改；清空即恢復自動。';
   trip = on; el.tripBtn.setAttribute('aria-pressed', on);
   el.slotBox.style.display = on ? 'none' : ''; el.tripBox.style.display = on ? '' : 'none';
   if (on){ hoursManual = true; el.hoursAuto.style.display = 'none'; if (!el.tripFrom.value) el.tripFrom.value = el.date.value; if (!el.tripTo.value) el.tripTo.value = el.date.value; }
@@ -305,9 +306,13 @@ function dateIssue(date, slots){
   return '';
 }
 // App 從背景叫回來時，沒手動改過的日期跟著換成今天（避免停在前一天）
-let dateTouched = false;
-el.date.addEventListener('input', () => { dateTouched = true; });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !dateTouched && !el.sheet.classList.contains('show')) el.date.value = todayLocal(); });
+let dateTouched = false, touchedOn = '';
+el.date.addEventListener('input', () => { dateTouched = true; touchedOn = todayLocal(); });
+document.addEventListener('visibilitychange', () => {
+  // 之前補填改過的日期只算當天有效：隔天切回來、表單又是空的，就換回今天
+  if (dateTouched && touchedOn !== todayLocal() && !el.content.value && !el.amount.value && !el.sheet.classList.contains('show')) dateTouched = false;
+  if (document.visibilityState === 'visible' && !dateTouched && !el.sheet.classList.contains('show')) el.date.value = todayLocal();
+});
 
 // ===== 驗證 =====
 function collect(){
@@ -319,8 +324,15 @@ function collect(){
   if (!date) problems.push('日期');
   if (!content) problems.push('勞務內容');
   if (trip){ if (!el.tripFrom.value || !el.tripTo.value) problems.push('出差起訖'); }
-  else if ([...el.slots.children].some(d => { const [s, e] = d.querySelectorAll('input'); return !s.value !== !e.value; })) problems.push('時段的開始或結束（有一段只填了一半）');
-  else if (f.slotRequired && !slots.length) problems.push('時段');
+  else {
+    const rows = [...el.slots.children].map(d => [...d.querySelectorAll('input')].map(i => i.value));
+    rows.forEach(([s, e], i) => {
+      const nth = rows.length > 1 ? `第 ${i + 1} 段` : '';
+      if (!s !== !e) problems.push(`${nth}時段的${s ? '結束' : '開始'}時間`);
+      else if (s && s === e) problems.push(`${nth}時段的正確時間（開始和結束一樣）`);
+    });
+  }
+  if (!trip && f.slotRequired && !slots.length && !problems.some(x => x.includes('時段'))) problems.push('時段');
   if (!hours || !(parseFloat(hours) > 0)) problems.push(trip ? '時數（整趟合計）' : '時數');
   if (!amount || !(parseFloat(amount) >= 0)) problems.push('金額');
   return { f, name, date, content, slots: trip ? [] : slots, trip, hours, amount, problems };
@@ -417,9 +429,11 @@ el.submit.onclick = () => {
   if (r.problems.length){ el.err.textContent = '還沒填：' + r.problems.join('、'); return; }
   const di = dateIssue(r.date, r.slots) || (r.trip ? tripIssue(r.date) : ''); if (di){ el.err.textContent = di; return; }
   el.err.textContent = '';
+  const total = Math.round(r.slots.reduce((a, x) => a + slotHours(x), 0) * 100) / 100;
+  const mismatch = !r.trip && Math.abs(total - parseFloat(r.hours)) > 0.01 ? `（時段合計是 ${total} 小時，請確認）` : ''; // 可能是扣休息，只提醒不擋
   el.sum.innerHTML = [
     ['姓名', r.name], ['日期', r.date], ['勞務內容', r.content],
-    ['時段', slotValue(r) || '（無）'], ['時數', r.hours + ' 小時'], ['金額', `${currency} ${r.amount}`]
+    ['時段', slotValue(r) || '（無）'], ['時數', r.hours + ' 小時' + mismatch], ['金額', `${currency} ${r.amount}`]
   ].map(([k,v]) => `<dt>${k}</dt><dd>${escapeHtml(v)}</dd>`).join('');
   confirming = { r, currency, slots:slotValue(r), params:buildParams(r).toString() };
   openSheet();
@@ -596,8 +610,8 @@ function maybeShowReinstall(isStandalone){
 }
 
 // ===== UI 小工具 =====
-function openSheet(){ if (document.activeElement) document.activeElement.blur(); document.querySelector('main').inert = true; el.sheetBg.classList.add('show'); el.sheet.classList.add('show'); }
-function closeSheet(){ document.querySelector('main').inert = false; el.sheetBg.classList.remove('show'); el.sheet.classList.remove('show'); if (heldToast){ toast(heldToast); heldToast = ''; } }
+function openSheet(){ if (document.activeElement) document.activeElement.blur(); document.querySelector('main').inert = true; el.sheet.inert = false; el.sheetBg.classList.add('show'); el.sheet.classList.add('show'); }
+function closeSheet(){ confirming = null; el.sheet.inert = true; document.querySelector('main').inert = false; el.sheetBg.classList.remove('show'); el.sheet.classList.remove('show'); if (heldToast){ toast(heldToast); heldToast = ''; } }
 // 確認頁開著時先不跳前一筆的結果，免得被當成現在這筆
 let heldToast = ''; function resultToast(msg){ if (el.sheet.classList.contains('show')) heldToast = msg; else toast(msg); }
 let toastT; function toast(msg){ el.toast.textContent = msg; el.toast.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.toast.classList.remove('show'), 2600); }
