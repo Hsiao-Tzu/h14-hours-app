@@ -6,35 +6,33 @@
 <meta name="description" content="好意思文化 勞報時數回填 手機版">
 <meta name="theme-color" content="#00897b">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="紀錄時數">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" id="touch" href="apple-touch-icon.png">
 <style>
 :root{color-scheme:light dark;--bg:#f2f6f5;--card:#fff;--ink:#15211f;--mute:#6b7b78;--line:#dde5e3;--main:#00897b;--on:#fff;--soft:#d9efeb;--bad:#c0392b}
 @media(prefers-color-scheme:dark){:root{--bg:#0f1514;--card:#182120;--ink:#e8efed;--mute:#93a39f;--line:#2a3634;--main:#26a69a;--on:#06201c;--soft:#163a35;--bad:#ff8a7a}}
-*{box-sizing:border-box;font:inherit}
-[hidden],.trip .day,body:not(.trip) .away{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,"PingFang TC",sans-serif;-webkit-text-size-adjust:100%;padding:env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 24px)}
-header,main{max-width:520px;margin:auto;padding:0 16px}
+*{box-sizing:border-box}
+input,button{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line)}
+.trip .day,body:not(.trip) .away{display:none}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui;-webkit-text-size-adjust:100%;padding:env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 24px)}
+main{padding:0 16px}
+header,main{max-width:520px;margin:auto}
 header{position:sticky;top:0;z-index:1;background:var(--bg);padding:12px 16px}
 header,.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
-h1,h2,b{font-weight:700}h1,h2{font-size:20px;margin:0}
+h1,h2{font-size:20px;margin:0;outline:0}
 section,aside,dialog{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
 aside{background:var(--soft);border-color:var(--main)}
-label,small,summary,dt{font-size:13px;color:var(--mute)}
-input{width:100%;min-width:0;font-size:17px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px;margin:4px 0;-webkit-appearance:none}
-input:focus{outline:3px solid var(--soft);border-color:var(--main)}
-button{border:1px solid var(--line);border-radius:99px;background:var(--bg);color:inherit;padding:8px 14px;white-space:nowrap}
+label,small,summary,dt,.err{font-size:13px;color:var(--mute)}
+input{width:100%;min-width:0;font-size:17px;border-radius:10px;padding:11px;margin:4px 0;-webkit-appearance:none}
+button{border-radius:99px;padding:8px 14px;white-space:nowrap}
 .go,[aria-pressed=true]{background:var(--main);color:var(--on);border-color:var(--main)}
 .big{width:100%;border-radius:14px;padding:14px;margin-top:8px;font-size:18px}
 .link{border:0;color:var(--main);text-decoration:underline}
-button:disabled{opacity:.5}
-.err{color:var(--bad);font-size:13px}
+.err{color:var(--bad)}
 dialog{width:100%;max-width:520px;margin:auto auto 0;color:inherit;border-radius:18px 18px 0 0;padding:0}
-dialog div{padding:16px 16px calc(env(safe-area-inset-bottom) + 18px)}
+dialog form{padding:16px 16px calc(env(safe-area-inset-bottom) + 18px)}
 dialog::backdrop{background:#0007}
-h2{outline:0}
 dl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px}dd{margin:0;word-break:break-word}
 ul{list-style:none;padding:0}ul .row{border-top:1px solid var(--line);padding:9px 0}
 i{font:12px system-ui;white-space:nowrap;border-radius:99px;padding:2px 7px;background:var(--soft);color:var(--main)}
@@ -95,7 +93,7 @@ img{width:44px;border-radius:10px;vertical-align:middle}
 <small id="install"></small>
 <button class="link" id="iconLink" hidden>用 Safari 換新封面</button><button class="link" id="pasteLink" hidden>貼回舊紀錄</button>
 </main>
-<dialog id="sheet"><div><h2 tabindex="-1" autofocus>確認送出</h2><dl id="sum"></dl><button class="go big" id="ok">確認送出</button><button class="big" id="back">返回修改</button></div></dialog>
+<dialog id="sheet"><form method="dialog"><h2 tabindex="-1" autofocus>確認送出</h2><dl id="sum"></dl><button class="go big" id="ok">確認送出</button><button class="big" id="back">返回修改</button></form></dialog>
 <div id="toast" role="status"></div>
 <script>
 // 金額一律純數字、幣別走獨立題。欄位順序＝送出順序
@@ -104,12 +102,13 @@ const ENTRY = { name:1199106473, date:1369676776, content:1575083583, slots:1654
 const ICON = 4; // 換封面圖時 +1，iPhone 主畫面的舊圖示會看到換封面提示
 
 const $ = new Proxy({}, { get:(_, id) => document.getElementById(id) });
-const get = (k, d) => { try { const v = JSON.parse(localStorage['h14hours.' + k]); return !Array.isArray(d) ? v ?? d : Array.isArray(v) ? v.filter(Boolean) : d; } catch { return d; } };
+const get = (k, d) => { try { const v = JSON.parse(localStorage['h14hours.' + k]); return Array.isArray(d) ? v.filter(Boolean) : v ?? d; } catch { return d; } };
 const set = (k, v) => { try { localStorage['h14hours.' + k] = JSON.stringify(v); return true; } catch { return false; } }; // 回傳有沒有真的存進去
-const esc = s => typeof s === 'object' ? '' : String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
-const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+const esc = s => typeof s === 'object' ? '' : `${s}`.replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
+const today = () => new Date().toLocaleDateString('sv');
 const daysFrom = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
-const history_ = () => get('history', []), queue = () => get('queue', []);
+const valid = x => Number.isFinite(x?.ts); // 壞掉的紀錄略過，不讓整頁卡住
+const history_ = () => get('history', []).filter(valid), queue = () => get('queue', []).filter(x => valid(x) && x.params);
 const editHistory = f => set('history', history_().map(f));
 
 let held = '', timer; // 確認頁開著時先不跳前一筆的結果，免得被當成現在這筆
@@ -119,21 +118,21 @@ function toast(t){
 }
 
 // ===== 時段、出差、時數 =====
-let trip = false, manual = false, before, touched = 0, currency = get('currency', 'TWD');
+let trip = false, manual = false, before, touched = 0, currency = get('currency') === 'CNY' ? 'CNY' : 'TWD';
 const min = t => t.slice(0, 2) * 60 + +t.slice(3, 5);
 const len = ([s, e]) => (min(e) - min(s) + 1440) % 1440 || 1440; // 跨午夜
-const rows = () => [...$.slots.children].map(d => [...d.querySelectorAll('input')].map(i => i.value));
+const rows = () => [...$.slots.children].map(({ children:[s, e] }) => [s.value, e.value]);
 const full = () => rows().filter(([s, e]) => s && e);
-const total = () => Math.round(full().reduce((a, r) => a + len(r), 0) / 60 * 100) / 100;
+const total = () => +(full().reduce((a, r) => a + len(r), 0) / 60).toFixed(2);
 function addSlot(){
   $.slots.insertAdjacentHTML('beforeend', '<div class="row"><input type="time" step="1800" aria-label="開始">～<input type="time" step="1800" aria-label="結束"><button aria-label="刪除">×</button></div>');
-  $.slots.lastChild.querySelectorAll('input').forEach(i => i.value = ''); // iPhone 會把上一列的時間帶過來
+  const [s, e] = $.slots.lastChild.children; s.value = e.value = ''; // iPhone 會把上一列的時間帶過來
 }
 function recalc(){ if (!manual) $.hours.value = total() || ''; $.auto.hidden = manual; }
 function setTrip(on){ // 一天的時數不能當整趟的；取消出差就還原
   if (on) before = [manual, $.hours.value];
   [manual, $.hours.value] = on ? [true, ''] : before;
-  trip = on; document.body.classList.toggle('trip', on); $.tripBtn.setAttribute('aria-pressed', on);
+  trip = on; document.body.classList.toggle('trip', on); $.tripBtn.ariaPressed = on;
   if (on) for (const i of [$.from, $.to]) i.value ||= $.date.value;
   recalc();
 }
@@ -147,12 +146,11 @@ function reset(){
 }
 
 // ===== 送出：先存進 queue 再送，確定送成功才移除。寧可重複，不可漏送 =====
-const standalone = matchMedia('(display-mode: standalone)').matches || !!navigator.standalone;
 const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
 const busy = new Map(); // ts → 正在送的那次
 const pending = ts => queue().some(x => x.ts === ts);
 const params = r => new URLSearchParams(Object.entries(ENTRY).flatMap(([k, id]) => k === 'date'
-  ? r.date.split('-').map((v, i) => [`entry.${id}_${['year', 'month', 'day'][i]}`, +v]) : [['entry.' + id, r[k]]])).toString();
+  ? r.date.split('-').map((v, i) => [`entry.${id}_${['year', 'month', 'day'][i]}`, i ? +v : v]) : [['entry.' + id, r[k]]])).toString();
 async function post(item, force){
   if (!force && !navigator.onLine) throw '沒有網路';
   const url = `https://docs.google.com/forms/d/e/${item.formId}/formResponse`, body = new URLSearchParams(item.params);
@@ -165,25 +163,24 @@ async function post(item, force){
 }
 function viaForm(url, body){ // 隱藏 iframe＋表單，不受 CORS 限制
   const box = document.createElement('div'), id = 'f' + Math.random(); box.hidden = true;
-  box.innerHTML = `<iframe name="${id}"></iframe><form method="post" action="${url}" target="${id}"></form>`;
-  for (const [name, value] of body) box.lastChild.append(Object.assign(document.createElement('input'), { type:'hidden', name, value }));
+  box.innerHTML = `<iframe name="${id}"></iframe><form method="post" action="${esc(url)}" target="${id}">${[...body].map(([k, v]) => `<input name="${esc(k)}" value="${esc(v)}">`).join('')}</form>`;
   document.body.append(box);
   return new Promise((ok, no) => { setTimeout(no, 15e3, 'timeout'); setTimeout(() => { box.firstChild.onload = ok; box.lastChild.submit(); }, 120); })
-    .finally(() => setTimeout(() => box.remove(), 1500));
+    .finally(() => box.remove());
 }
 function send(item, force){ // 同一筆同時只有一個人在送：同頁用 busy，多分頁用 locks
-  const { ts } = item; if (busy.has(ts)) return busy.get(ts);
-  const run = async () => {
-    if (!pending(ts)) return; // 別的分頁已經送掉
-    let err; try { await post(item, force); } catch (e){ err = String(e); }
-    if (!err) set('queue', queue().filter(x => x.ts !== ts));
+  const { ts } = item;
+  const run = async lock => {
+    if (!lock || !pending(ts)) return; // 別的分頁在送或已經送掉
+    let err;
+    try { await post(item, force); set('queue', queue().filter(x => x.ts !== ts)); } catch { err = true; }
     editHistory(x => x.ts === ts ? { ...x, err, status:err ? x.status : 'sent' } : x);
   };
-  const p = (async () => { try { await (navigator.locks ? navigator.locks.request('h14hours-' + ts, { ifAvailable:true }, l => l && run()) : run()); } finally { busy.delete(ts); render(); } })();
-  busy.set(ts, p); render(); return p;
+  if (!busy.has(ts)) busy.set(ts, navigator.locks.request('h14hours-' + ts, { ifAvailable:true }, run).finally(() => { busy.delete(ts); render(); }));
+  render(); return busy.get(ts);
 }
 const flush = force => Promise.all(queue().map(x => send(x, force)));
-async function wake(){ render(); await Promise.allSettled(busy.values()); if (navigator.onLine) flush(); }
+async function wake(){ render(); await Promise.all(busy.values()); flush(); }
 
 function render(){
   const n = queue().length, sending = n && busy.size, on = navigator.onLine;
@@ -191,12 +188,12 @@ function render(){
   $.retry.hidden = !n || sending;
   $.waiting.textContent = n && !sending ? `前面填的有 ${n} 筆還沒送出，已存在這支手機。有網路時再打開這個 App 就會補送，右上角沒有「待送」才算送完。現在畫面上這筆要另外按「送出」。` : '';
   $.contents.innerHTML = get('contents', []).map(c => `<option value="${esc(c)}">`).join('');
-  $.money.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.textContent === currency));
+  $.money.querySelectorAll('button').forEach(b => b.ariaPressed = b.textContent === currency);
   $.hist.innerHTML = history_().map(x => {
-    const s = x.status, label = { sent:'已送出', done:'已核對', lost:'請核對' }[s];
-    return `<li class="row"><div>${esc(x.date)}｜${esc(x.hours)} h｜${esc(x.currency || 'TWD')} ${esc(x.amount)}<br><small>${esc(x.content)}${x.slots ? '｜' + esc(x.slots) : ''}</small></div><i class="${label && s !== 'lost' ? '' : 'wait'}">${label || (busy.has(x.ts) ? '送出中' : '待送出')}</i></li>` +
-      (s === 'lost' ? `<li class="err">這筆可能沒送到，請先問公司有沒有收到。有收到就按「已處理」；沒收到請重填一次，再按「已處理」。<button data-ts="${+x.ts}">已處理</button></li>`
-        : x.err && !busy.has(x.ts) ? '<li class="err">網路不穩，沒有送出去。換個網路後按右上角「重送」，不用重填。</li>' : '');
+    const lost = x.status === 'lost', done = x.status === 'sent' ? '已送出' : x.status === 'done' && '已核對', sending = busy.has(x.ts);
+    return `<li class="row"><div>${esc(x.date)}｜${esc(x.hours)} h｜${esc(x.currency || 'TWD')} ${esc(x.amount)}<br><small>${esc(x.content)}${x.slots ? '｜' + esc(x.slots) : ''}</small></div><i class="${done ? '' : 'wait'}">${done || (lost ? '請核對' : sending ? '送出中' : '待送出')}</i></li>` +
+      (lost ? `<li class="err">這筆可能沒送到，請先問公司有沒有收到。有收到就按「已處理」；沒收到請重填一次，再按「已處理」。<button data-ts="${+x.ts}">已處理</button></li>`
+        : x.err && !sending ? '<li class="err">網路不穩，沒有送出去。換個網路後按右上角「重送」，不用重填。</li>' : '');
   }).join('') || '<li><small>還沒有紀錄</small></li>';
 }
 
@@ -204,47 +201,46 @@ function render(){
 let draft; // 確認頁上那一筆，按確認送的就是它，不重讀表單
 $.submit.onclick = () => {
   settle();
-  const v = Object.fromEntries(['name', 'date', 'content', 'hours', 'amount', 'from', 'to'].map(k => [k, $[k].value.trim()]));
-  const all = rows(), day = d => d.slice(5).split('-').map(Number).join('/'), days = daysFrom(v.from, v.to) + 1, now = new Date().toTimeString().slice(0, 5);
-  const miss = [[v.name, '姓名'], [v.date, '日期'], [v.content, '勞務內容'],
-    ...trip ? [[v.from && v.to, '出差起訖']] : all.map(([s, e], i) => [!s === !e && (!s || s !== e), (all[1] ? `第 ${i + 1} 段` : '') + (s && e ? '時段的正確時間（開始和結束一樣）' : `時段的${s ? '結束' : '開始'}時間`)]),
-    [trip || all.flat().join(''), '時段'], [v.hours > 0, trip ? '時數（整趟合計）' : '時數'], [v.amount && v.amount >= 0, '金額']].filter(x => !x[0]);
+  const [name, date, content, hours, amount, from, to] = 'name date content hours amount from to'.split(' ').map(k => $[k].value.trim());
+  const all = rows(), day = d => d.slice(5).split('-').map(Number).join('/'), days = daysFrom(from, to) + 1, now = new Date().toTimeString().slice(0, 5);
+  const miss = [[name, '姓名'], [date, '日期'], [content, '勞務內容'],
+    ...trip ? [[from && to, '出差起訖']] : all.map(([s, e], i) => [!s === !e && (!s || s !== e), (all[1] ? `第 ${i + 1} 段` : '') + (s && e ? '時段的正確時間（開始和結束一樣）' : `時段的${s ? '結束' : '開始'}時間`)]),
+    [trip || all.flat().join(''), '時段'], [hours > 0, trip ? '時數（整趟合計）' : '時數'], [amount && amount >= 0, '金額']].filter(x => !x[0]);
   $.err.textContent = miss.length ? '還沒填：' + miss.map(x => x[1]).join('、')
-    : v.date > today() ? '日期在未來，請確認日期'
-    : !trip ? v.date === today() && all.some(([s]) => s > now) ? '時段還沒到——日期是不是昨天？請確認日期' : ''
+    : date > today() ? '日期在未來，請確認日期'
+    : !trip ? date === today() && all.some(([s]) => s > now) ? '時段還沒到——日期是不是昨天？請確認日期' : ''
     : days < 1 ? '出差回來日期早於出發日期' : days > 31 ? '出差超過 31 天，請分兩筆填'
-    : v.date < v.from || v.date > v.to ? '實際工作日期要在出差起訖之間' : '';
+    : date < from || date > to ? '實際工作日期要在出差起訖之間' : '';
   if ($.err.textContent) return;
-  const { name, date, content, hours, amount } = v, slots = trip ? `${day(v.from)}-${day(v.to)} ${days}天` : full().map(r => r.join('-')).join(', ');
+  const slots = trip ? `${day(from)}-${day(to)} ${days}天` : full().map(r => r.join('-')).join(', ');
   draft = { name, date, content, slots, hours, amount, currency };
   // 以下提醒只顯示、不擋，也不進送出的資料
   const ago = daysFrom(date, today()), iv = trip ? [] : full().sort(), sum = total();
   const lap = iv.some((r, i) => iv.slice(0, i).some(q => min(r[0]) < min(q[0]) + len(q)));
-  const dup = history_().some(x => /sent|queued/.test(x.status) && ['name', 'date', 'slots', 'content'].every(k => x[k] === draft[k]));
+  const dup = history_().some(x => ['sent', 'queued'].includes(x.status) && ['name', 'date', 'slots', 'content'].every(k => x[k] === draft[k]));
   $.sum.innerHTML = Object.entries({ 姓名:name, 日期:date + (ago ? `（${ago} 天前）` : ''), 勞務內容:content + (dup ? '（最近已填過一樣的，請確認沒有重複）' : ''),
     時段:slots + (lap ? '（時段有重疊，請確認）' : ''), 時數:hours + ' 小時' + (!trip && Math.abs(sum - hours) > .01 ? `（時段合計是 ${sum} 小時，請確認）` : ''),
     金額:currency + ' ' + amount }).map(([k, t]) => `<dt>${k}</dt><dd>${esc(t)}</dd>`).join('');
-  $.sheet.showModal();
+  $.sheet.showModal(); $.ok.disabled = true; setTimeout(() => $.ok.disabled = false, 400); // 連點「送出」不會直接按到確認
 };
-$.back.onclick = () => $.sheet.close();
 $.sheet.onclick = e => { if (e.target === $.sheet) $.sheet.close(); };
-$.sheet.onclose = () => { if (held) toast(held); held = ''; };
+$.sheet.onclose = () => { $.submit.blur(); if (held) toast(held); held = ''; };
 $.ok.onclick = async () => {
+  if (!draft) return;
   const r = draft, ts = Date.now(), item = { ts, formId:FORM, params:params(r) };
-  $.sheet.close();
+  draft = null;
   if (set('queue', [...queue(), item])){ // 存好就清空表單，送出在背後進行，可以馬上填下一筆
     set('history', [{ ts, ...r, status:'queued' }, ...history_()].slice(0, 30));
     set('contents', [...new Set([r.content, ...get('contents', [])])].slice(0, 12));
     reset(); toast('送出中，請先不要關掉 App');
     await send(item);
-    const c = [...r.content];
-    return toast(`${r.date.slice(5).replace('-', '/')}「${c.slice(0, 12).join('')}${c[12] ? '…' : ''}」${pending(ts) ? '還沒送出，已存在這支手機' : '已送出'}`);
+    return toast(`${r.date.slice(5).replace('-', '/')}「${r.content.replace(/^(.{12}).+/u, '$1…')}」${pending(ts) ? '還沒送出，已存在這支手機' : '已送出'}`);
   }
   // 手機空間滿、存不進去：鎖住畫面當場送
-  $.main.inert = true; $.submit.textContent = '送出中，請稍候…';
+  $.main.inert = $.submit.disabled = true; $.submit.textContent = '送出中，請稍候…';
   try { await post(item); reset(); toast('已送出'); }
   catch { $.err.textContent = '沒有送出，手機空間不足也存不起來。內容還在畫面上，請連上網路後再送一次。'; }
-  $.main.inert = false; $.submit.textContent = '送出';
+  $.main.inert = $.submit.disabled = false; $.submit.textContent = '送出';
 };
 $.add.onclick = addSlot;
 $.slots.oninput = recalc;
@@ -268,35 +264,41 @@ document.onvisibilitychange = () => {
 };
 
 // ===== 換封面搬紀錄：iPhone 每個主畫面圖示各有獨立儲存空間，用剪貼簿從舊圖示搬到新圖示 =====
-const AGAIN = '請打開舊圖示，按「用 Safari 換新封面」，跳到 Safari 後不用再加入主畫面，直接回到這裡再貼一次。舊圖示裡找不到那個按鈕的話，滑到頁面最下面找；還是沒有，就把舊的 App 往上滑掉關閉，再重新打開。';
-const empty = () => !get('name') && !history_().length;
+const old = () => get('iconAsk', 1) < ICON, empty = () => !get('name') && !history_().length;
 const home = new URL('./', location).href;
+function show(id){ // 四塊提示一次只開一塊；沒給 id＝全收起來
+  document.querySelectorAll('aside').forEach(a => a.hidden = a.id !== id);
+  $.iconLink.hidden = id || !old();
+  $.pasteLink.hidden = id === 'restore' || old() && !empty(); // 舊圖示不給貼回：貼給自己會顯示成功，接著就把唯一一份刪了
+  $.pasteBox.hidden = true; $.pasteBox.value = $.pasteMsg.textContent = '';
+  if (id) scrollTo(0, 0);
+}
 function importOld(text){ // 合併不覆蓋。回傳要顯示的錯誤
-  let d; try { d = JSON.parse(decodeURIComponent(/#move=(\S+)/.exec(text)[1])); if (!Array.isArray(d.history) || !Array.isArray(d.contents)) throw 0; } catch { return '這不是舊紀錄。' + AGAIN; }
-  if (!d.name && !d.history.length) return '複製到的是空的紀錄。' + AGAIN;
-  const all = new Map([...d.history.filter(x => Number.isFinite(x?.ts)).map(x => x.status === 'queued' ? { ...x, status:'lost' } : x).filter(x => /^(sent|lost|done)$/.test(x.status)), ...history_()].map(x => [x.ts, x]));
+  if (text === undefined) return '沒有讀到，請長按上面的格子選「貼上」。';
+  let d, name, moved, contents;
+  try {
+    d = JSON.parse(decodeURIComponent(/#move=([\w%.!~*'()-]+)/.exec(text)[1])); name = `${d.name ?? ''}`; contents = [...get('contents', []), ...d.contents.map(String)];
+    moved = d.history.filter(valid).map(x => ['sent', 'done'].includes(x.status) ? x : { ...x, status:'lost' });
+  } catch { moved = null; }
+  if (!moved || !name && !moved.length) return (moved ? '複製到的是空的紀錄。' : '這不是舊紀錄。') + '請打開舊圖示，按「用 Safari 換新封面」，跳到 Safari 後不用再加入主畫面，直接回到這裡再貼一次。舊圖示裡找不到那個按鈕的話，滑到頁面最下面找；還是沒有，就把舊的 App 往上滑掉關閉，再重新打開。';
+  const all = new Map([...moved, ...history_()].map(x => [x.ts, x]));
   if (!set('history', [...all.values()].sort((a, b) => b.ts - a.ts).slice(0, 30))) return '手機空間不足，紀錄沒有存進來。舊圖示先不要刪，清出空間後再按一次。';
-  set('contents', [...new Set([...get('contents', []), ...d.contents.filter(x => typeof x === 'string')])].slice(0, 12));
-  if (!$.name.value.trim() && typeof d.name === 'string') set('name', $.name.value = d.name);
-  if (!get('currency') && !$.amount.value && /^(TWD|CNY)$/.test(d.currency)) set('currency', currency = d.currency);
-  const n = history_().filter(x => d.history.some(y => y?.ts === x.ts)).length;
+  set('contents', [...new Set(contents)].slice(0, 12));
+  if (!$.name.value.trim() && name) set('name', $.name.value = name);
+  if (!get('currency') && !$.amount.value && d.currency === 'CNY') set('currency', currency = 'CNY');
+  const n = history_().filter(x => moved.some(y => y.ts === x.ts)).length;
   $.count.textContent = n ? `已貼回 ${n} 筆送出紀錄（在頁面最下方「最近送出」）` : '已貼回姓名（舊圖示裡沒有送出紀錄）';
-  closeAsk(); $.restored.hidden = false; render();
+  set('restoreAsk', false); show('restored'); render();
   navigator.clipboard?.writeText(home).catch(() => {}); // 剪貼簿裡有金額，用完蓋掉
 }
-const old = () => get('iconAsk', 1) < ICON;
-function openAsk(){ $.restore.hidden = false; $.restored.hidden = $.pasteLink.hidden = $.pasteBox.hidden = true; $.pasteBox.value = $.pasteMsg.textContent = ''; scrollTo(0, 0); }
-function closeAsk(){ set('restoreAsk', false); $.restore.hidden = true; $.pasteLink.hidden = old(); }
-function iconHint(on){ $.iconNotice.hidden = !on; $.iconLink.hidden = on; if (on) scrollTo(0, 0); }
-$.skip.onclick = closeAsk; $.pasteLink.onclick = openAsk; $.gotIt.onclick = () => $.restored.hidden = true;
-$.pasteBox.oninput = () => $.pasteMsg.textContent = $.pasteBox.value && importOld($.pasteBox.value) || '';
-$.paste.onclick = async () => {
-  let t; try { t = await navigator.clipboard.readText(); } catch {}
-  const e = t === undefined ? '沒有讀到，請長按上面的格子選「貼上」。' : importOld(t);
-  if (e){ $.pasteMsg.textContent = e; $.pasteBox.hidden = false; }
-};
-$.iconLink.onclick = () => iconHint(true);
-$.iconLater.onclick = () => { set('iconSnooze', today()); iconHint(false); };
+function paste(text){ const e = importOld(text); if (e){ $.pasteMsg.textContent = e; $.pasteBox.hidden = false; } }
+$.skip.onclick = () => { set('restoreAsk', false); show(); };
+$.pasteLink.onclick = () => show('restore');
+$.gotIt.onclick = () => show();
+$.pasteBox.oninput = () => $.pasteBox.value && paste($.pasteBox.value);
+$.paste.onclick = async () => { let t; try { t = await navigator.clipboard.readText(); } catch {} paste(t); };
+$.iconLink.onclick = () => show('iconNotice');
+$.iconLater.onclick = () => { set('iconSnooze', today()); show(); };
 $.iconGo.onclick = async () => {
   const say = t => $.iconMsg.textContent = t;
   if (queue().length){ // 待送的不搬（兩邊都留著會重複送出），先送完再換
@@ -305,17 +307,14 @@ $.iconGo.onclick = async () => {
   }
   const url = home + '?reinstall=1', d = { name:get('name', ''), currency, contents:get('contents', []), history:history_() };
   try { await navigator.clipboard.writeText(url + '#move=' + encodeURIComponent(JSON.stringify(d))); } catch { return say('紀錄沒有複製成功，請再按一次。'); }
-  location.href = 'x-safari-' + url; // iOS 17+ 直接交給 Safari
+  say(''); location.href = 'x-safari-' + url; // iOS 17+ 直接交給 Safari
   setTimeout(() => document.hidden || say('沒有自動跳到 Safari？網址已經複製好了：打開 Safari，在網址列長按「貼上」並前往。'), 1500);
 };
 function startIcon(){
-  if (get('iconAsk') === undefined) set('iconAsk', empty() ? ICON : 1); // 什麼都沒有＝剛用這版封面裝的
-  if (!ios) return set('iconAsk', ICON); // Android 會自動換圖
-  if (!old() || empty()){ // 舊圖示不給貼回：貼給自己會顯示成功，接著就把唯一一份刪了
-    if (empty() && get('restoreAsk') === undefined) set('restoreAsk', true);
-    if (get('restoreAsk')){ openAsk(); if (empty()) return; } else $.pasteLink.hidden = false;
-  }
-  if (old()) iconHint(get('iconSnooze') !== today());
+  set('iconAsk', ios ? get('iconAsk', empty() ? ICON : 1) : ICON); // 什麼都沒有＝剛用這版封面裝的；Android 會自動換圖
+  if (!ios) return;
+  if (empty()) set('restoreAsk', get('restoreAsk', true));
+  show(get('restoreAsk') && (empty() || !old()) ? 'restore' : old() && get('iconSnooze') !== today() && 'iconNotice');
 }
 
 // ===== 啟動 =====
@@ -325,10 +324,11 @@ editHistory(x => x.status === 'queued' && !pending(x.ts) ? { ...x, status:'lost'
 navigator.serviceWorker?.register('sw.js').catch(() => {});
 $.name.value = get('name', '');
 reset(); render(); flush();
-if (standalone) startIcon();
+if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) startIcon();
 else {
   $.install.textContent = ios ? '加到主畫面：Safari 下方「分享」→「加入主畫面」' : '加到主畫面：瀏覽器選單 →「安裝應用程式」或「加到主畫面」';
-  if (/[?&]reinstall=1/.test(location.search)) sessionStorage.reinstall = 1; // 重新整理後步驟還在
-  if (sessionStorage.reinstall){ $.reinstall.hidden = false; history.replaceState(null, '', location.pathname); } // 加入主畫面時不帶參數
+  let steps = /[?&]reinstall=1/.test(location.search);
+  try { if (steps) sessionStorage.reinstall = 1; else steps = sessionStorage.reinstall; } catch {} // 重新整理後步驟還在
+  if (steps){ $.reinstall.hidden = false; history.replaceState(null, '', location.pathname); } // 加入主畫面時不帶參數，紀錄也不留在網址列
 }
 </script>
