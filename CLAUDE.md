@@ -11,6 +11,11 @@
 - 「出差（多天）」切換：填起訖日期＋整趟時數，送出時段＝`10/18-10/22 5天`（bot `rrTripRange_` 認得）；實際工作日期要在起訖內、≤31 天。
 - 舊的只報總時數回報，由排班 bot 私訊附「補填時段」表單連結請本人補（見 roster-hours-reconcile）。
 
+## 換封面要保留本機紀錄（2026-12-25）
+- iPhone 每個主畫面圖示各有獨立儲存空間，重新加入主畫面＝從零開始。所以舊 App 按「用 Safari 換新封面」時把姓名／幣別／常用內容／送出紀錄放進剪貼簿，新 App 首次打開按「貼回舊紀錄」合併回來，看到紀錄後才移除舊圖示。
+- 有待送筆數時不放行，先送完再換（兩邊都留待送會重複送出）。
+- 換封面照舊：換圖＋`ICON_VERSION` +1。新增 localStorage 鍵時，要搬的記得加進 `packRecords`／`importRecords`。
+
 ## 範圍鐵則
 - 純靜態：index.html + manifest.webmanifest + sw.js + 圖示，無後端、無金鑰。
 - 不新增任何 Google 端資源；表單結構若改（entry ID 變動），只改 index.html 的 FORMS / ENTRY 兩個常數。

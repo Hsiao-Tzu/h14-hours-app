@@ -95,18 +95,25 @@
 </header>
 <main>
   <div class="notice" id="iconNotice" role="status">
-    <b>App 封面換新了。</b>iPhone 不會自動換圖。按下面的按鈕會用 Safari 打開，照畫面上的三個步驟做就好（約 20 秒）。
+    <b>App 封面換新了。</b>iPhone 不會自動換圖。按下面的按鈕會用 Safari 打開，照畫面上的步驟做就好（約 30 秒），姓名和送出紀錄會一起帶過去。
     <div class="row"><button type="button" id="iconGo">用 Safari 換新封面</button><button type="button" class="sec" id="iconNoticeOk">明天再說</button></div>
     <span class="url" id="iconUrl" hidden></span>
   </div>
   <div class="notice" id="reinstall" role="status">
-    <b>換新封面：照這三步做</b>
+    <b>換新封面：照這四步做</b>
     <ol class="steps">
       <li>點 Safari 的<b>「分享」</b>（方框加向上箭頭；新版 iPhone 先點右下<b>「⋯」</b>再點「分享」）</li>
       <li>往下滑，點<b>「加入主畫面」</b>→ 右上角<b>「加入」</b></li>
-      <li>回到主畫面，<b>長按舊的綠色時鐘圖示</b>→「移除 App」→「從主畫面移除」</li>
+      <li>回到主畫面，打開<b>新的圖示</b>，按<b>「貼回舊紀錄」</b>（iPhone 問要不要貼上時，點「貼上」）</li>
+      <li>看到舊紀錄出現後，才<b>長按舊圖示</b>→「移除 App」→「從主畫面移除」</li>
     </ol>
-    <div class="hint">用新的圖示打開後，姓名要重新填一次；已送出的時數都在表單裡，不受影響。</div>
+    <div class="hint">做完之前先不要複製別的東西。沒貼成功也沒關係：舊圖示還在，打開它再按一次「用 Safari 換新封面」就好。</div>
+  </div>
+  <div class="notice" id="restore" role="status">
+    <b>剛換新封面嗎？</b>按「貼回舊紀錄」，姓名和送出紀錄就會回來。第一次使用請按「略過」。
+    <div class="row"><button type="button" id="restoreGo">貼回舊紀錄</button><button type="button" class="sec" id="restoreSkip">略過</button></div>
+    <div id="restoreManual" hidden style="margin-top:8px"><input id="restoreText" type="text" placeholder="長按這裡，選「貼上」" autocomplete="off" aria-label="貼上舊紀錄"></div>
+    <div class="err" id="restoreErr"></div>
   </div>
   <section class="card">
     <label class="lbl" for="name">姓名</label><input id="name" type="text" autocomplete="name" placeholder="你的名字">
@@ -334,7 +341,9 @@ function postViaForm(url, paramsString){
   });
 }
 
-async function flushQueue(){
+let flushing = null; // 同時只跑一輪，避免同一筆被送兩次
+function flushQueue(){ return flushing || (flushing = flushQueueOnce().finally(() => { flushing = null; })); }
+async function flushQueueOnce(){
   const q = store.get('queue', []);
   if (!q.length) return;
   const rest = [];
@@ -427,9 +436,15 @@ function maybeShowIconHint(isStandalone, isIOS){
 }
 // 從主畫面 App 跳到 Safari 的換封面頁：x-safari-https:// 由 iOS 17+ 直接交給 Safari；
 // 沒反應（舊 iOS）就把網址秀出來＋複製到剪貼簿，讓本人貼到 Safari。
-function openInSafari(){
+// iPhone 每個主畫面圖示各有獨立儲存空間，新圖示讀不到舊的：把紀錄放進剪貼簿，由新 App 貼回。
+async function openInSafari(){
+  if (store.get('queue', []).length){ // 待送的不搬（兩邊都留著會重複送出），先送完再換
+    $('iconGo').disabled = true; await flushQueue(); $('iconGo').disabled = false;
+    toast(store.get('queue', []).length ? '還有紀錄沒送出，連上網路送完再換封面' : '待送的已送出，請再按一次');
+    return;
+  }
   const url = new URL('./?reinstall=1', location.href).href;
-  try { navigator.clipboard && navigator.clipboard.writeText(url).catch(() => {}); } catch(e){}
+  if (!await copyText(url + '#move=' + packRecords())){ toast('紀錄沒有複製成功，請再按一次'); return; }
   location.href = 'x-safari-' + url;
   setTimeout(() => {
     if (document.visibilityState !== 'visible') return; // 已跳到 Safari
@@ -437,7 +452,53 @@ function openInSafari(){
     toast('網址已複製：打開 Safari，在網址列貼上');
   }, 1500);
 }
-// Safari 端（?reinstall=1）：顯示三步驟，並把網址還原成首頁，避免加入主畫面時帶著參數
+async function copyText(t){
+  try { await navigator.clipboard.writeText(t); return true; } catch(e){}
+  const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(a); a.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch(e){} a.remove(); return ok;
+}
+
+// ===== 換封面搬紀錄 =====
+function packRecords(){
+  const d = { v:1, name:store.get('name', ''), currency:store.get('currency', 'TWD'), contents:store.get('contents', []), history:store.get('history', []) };
+  let b = ''; for (const c of new TextEncoder().encode(JSON.stringify(d))) b += String.fromCharCode(c);
+  return btoa(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function unpackRecords(text){
+  try {
+    const m = /#move=([\w-]+)/.exec(text); if (!m) return null;
+    const d = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
+    return d && d.v === 1 && Array.isArray(d.history) && Array.isArray(d.contents) ? d : null;
+  } catch(e){ return null; }
+}
+// 合併不覆蓋：新 App 已經填的姓名、已送的紀錄都保留
+function importRecords(d){
+  const seen = new Set(), hist = store.get('history', []).concat(d.history.filter(x => x && Number.isFinite(x.ts) && x.status === 'sent'))
+    .filter(x => !seen.has(x.ts) && seen.add(x.ts)).sort((a, b) => b.ts - a.ts).slice(0, 30);
+  store.set('history', hist);
+  store.set('contents', [...new Set(store.get('contents', []).concat(d.contents.filter(x => typeof x === 'string')))].slice(0, 12));
+  if (!el.name.value.trim() && typeof d.name === 'string'){ el.name.value = d.name; store.set('name', d.name); }
+  if (store.get('currency', null) === null && CURRENCIES.includes(d.currency)){ currency = d.currency; store.set('currency', currency); renderCurrency(); }
+  renderContents(); renderHist();
+}
+function maybeShowRestore(isStandalone, isIOS){
+  if (!isStandalone || !isIOS) return;
+  // 全新的主畫面 App（還沒記過封面版本、也沒有資料）才問；問到貼回或略過為止。必須在 maybeShowIconHint 之前跑
+  if (store.get('iconAsk', null) === null && !store.get('name', '') && !store.get('history', []).length) store.set('restoreAsk', true);
+  if (!store.get('restoreAsk', false)) return;
+  const box = $('restore'), done = () => { store.set('restoreAsk', false); box.classList.remove('show'); };
+  const take = text => { const d = unpackRecords(text); if (!d) return false; importRecords(d); done(); toast('舊紀錄已貼回，可以移除舊圖示了'); return true; };
+  box.classList.add('show');
+  $('restoreSkip').onclick = done;
+  $('restoreText').oninput = e => { if (!take(e.target.value)) $('restoreErr').textContent = '這不是舊紀錄。請打開舊圖示，再按一次「用 Safari 換新封面」。'; };
+  $('restoreGo').onclick = async () => {
+    let text = null; try { text = await navigator.clipboard.readText(); } catch(e){}
+    if (text !== null && take(text)) return;
+    $('restoreManual').hidden = false;
+    $('restoreErr').textContent = text === null ? '沒有讀到，請長按上面的格子選「貼上」。' : '剪貼簿裡沒有舊紀錄。請打開舊圖示，再按一次「用 Safari 換新封面」。';
+  };
+}
+// Safari 端（?reinstall=1）：顯示步驟，並把網址還原成首頁，避免加入主畫面時帶著參數
 function maybeShowReinstall(isStandalone){
   if (isStandalone || new URLSearchParams(location.search).get('reinstall') !== '1') return false;
   $('reinstall').classList.add('show');
@@ -462,6 +523,7 @@ function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;',
   flushQueue();
   const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  maybeShowRestore(!!standalone, ios);
   maybeShowIconHint(!!standalone, ios);
   maybeShowReinstall(!!standalone);
   if (!standalone){
