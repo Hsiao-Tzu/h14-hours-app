@@ -159,7 +159,8 @@
     <div class="hint">時數＝各時段自動加總，可手動改；清空即恢復自動。</div>
   </section>
 
-  <div class="err" id="err"></div>
+  <div class="err" id="pendMsg" role="status" style="min-height:0"></div>
+  <div class="err" id="err" role="alert"></div>
   <button class="primary" id="submit" type="button">送出</button>
 
   <section class="card" style="margin-top:14px">
@@ -246,12 +247,14 @@ function slotHours([s, e]){
 function slotsText(slots){ return slots.map(([s,e]) => `${s}-${e}`).join(', '); }
 
 // ===== 出差（多天）=====
-let trip = false;
+let trip = false, beforeTrip = null; // 按出差前的時數，取消時還原（誤按不會讓自動計算停掉）
 function setTrip(on){
+  if (on && !trip) beforeTrip = { manual:hoursManual, hours:el.hours.value };
+  const back = !on && trip ? beforeTrip : null;
   trip = on; el.tripBtn.setAttribute('aria-pressed', on);
   el.slotBox.style.display = on ? 'none' : ''; el.tripBox.style.display = on ? '' : 'none';
   if (on){ hoursManual = true; el.hoursAuto.style.display = 'none'; if (!el.tripFrom.value) el.tripFrom.value = el.date.value; if (!el.tripTo.value) el.tripTo.value = el.date.value; }
-  else { hoursManual = el.hours.value !== '' && hoursManual; recalc(); }
+  else { if (back){ hoursManual = back.manual; el.hours.value = back.hours; } recalc(); }
 }
 el.tripBtn.onclick = () => setTrip(!trip);
 function tripDays(){
@@ -300,7 +303,7 @@ function dateIssue(date, slots){
 // App 從背景叫回來時，沒手動改過的日期跟著換成今天（避免停在前一天）
 let dateTouched = false;
 el.date.addEventListener('input', () => { dateTouched = true; });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !dateTouched) el.date.value = todayLocal(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !dateTouched && !el.sheet.classList.contains('show')) el.date.value = todayLocal(); });
 
 // ===== 驗證 =====
 function collect(){
@@ -363,7 +366,6 @@ function postViaForm(url, paramsString){
 // 待送的規則：先存進 queue 再送，確定送成功才移除那一筆。送到一半關掉 App 也不會漏。
 const inFlight = new Map(); // ts → 正在送的那次
 const pending = ts => store.get('queue', []).some(x => x.ts === ts);
-const NOT_SENT = '還沒送出，先存在這支手機。有網路時再打開這個 App 就會補送，右上角沒有「待送」才算送完。';
 // 送一筆。同一筆同時只會有一個人在送（同頁用 inFlight，多分頁用 navigator.locks）；force＝本人按重送，手機說沒網路也照試
 function sendItem(item, force){
   if (inFlight.has(item.ts)) return inFlight.get(item.ts);
@@ -380,13 +382,12 @@ function sendItem(item, force){
       else await run();
     } finally {
       inFlight.delete(item.ts); renderHist(); renderStatus();
-      if (el.err.textContent === NOT_SENT && !store.get('queue', []).length) el.err.textContent = '';
     }
   })();
-  inFlight.set(item.ts, p); return p;
+  inFlight.set(item.ts, p); renderHist(); renderStatus(); return p;
 }
 let flushing = null;
-function flushQueue(force){ return flushing || (flushing = (async () => { for (const item of store.get('queue', [])) await sendItem(item, force); })().finally(() => { flushing = null; })); }
+function flushQueue(force){ return flushing || (flushing = (async () => { for (const item of store.get('queue', [])) await sendItem(item, force); })().finally(() => { flushing = null; renderStatus(); })); }
 // 網路恢復、或從背景切回來：等正在送的結束，還有剩就再補送一輪
 async function wake(){ renderStatus(); await Promise.allSettled([flushing, ...inFlight.values()]); if (navigator.onLine) await flushQueue(); }
 // 舊版的漏洞會留下「顯示待送出、但待送清單裡沒有」的紀錄：不自動重送（怕本人已補填），改成請本人核對
@@ -418,7 +419,7 @@ el.submit.onclick = () => {
 let directSend = false; // 存不進手機、只能當場送時，確認頁不能關
 el.cancel.onclick = el.sheetBg.onclick = () => { if (!directSend) closeSheet(); };
 el.confirm.onclick = async () => {
-  const r = collect(); if (r.problems.length || dateIssue(r.date, r.slots) || (r.trip && tripIssue(r.date))){ closeSheet(); return; }
+  const r = collect(); if (r.problems.length || dateIssue(r.date, r.slots) || (r.trip && tripIssue(r.date))){ closeSheet(); el.err.textContent = '這筆沒有送出，請檢查日期和時段後再按一次「送出」。'; return; }
   el.confirm.disabled = true;
   const ts = Date.now();
   const params = buildParams(r).toString();
@@ -428,9 +429,10 @@ el.confirm.onclick = async () => {
   if (saved){ // 存好就清空表單，送出在背後進行，可以馬上填下一筆
     const h = store.get('history', []); h.unshift(rec); store.set('history', h.slice(0, 30));
     rememberContent(r.content); closeSheet(); resetEntry(); el.confirm.disabled = false; renderHist(); renderStatus();
-    toast('送出中…');
+    toast('送出中，請先不要關掉 App');
     await sendItem(item);
-    if (pending(ts)){ toast('還沒送出，已存在這支手機'); el.err.textContent = NOT_SENT; } else toast('已送出');
+    const c = [...r.content], which = `${r.date.slice(5).replace('-', '/')}「${c.length > 12 ? c.slice(0, 12).join('') + '…' : r.content}」`; // 可能已在填下一筆，要講明是哪一筆
+    resultToast(which + (pending(ts) ? '還沒送出，已存在這支手機' : '已送出'));
     return;
   }
   let sent = false; directSend = true; el.confirm.textContent = '送出中，請稍候…';
@@ -453,7 +455,7 @@ function renderContents(){
 }
 function renderHist(){
   const h = store.get('history', []);
-  el.hist.innerHTML = h.length ? h.map(x => `<li><div><div>${escapeHtml(x.date)}｜${escapeHtml(x.hours)} h｜${escapeHtml(x.currency || 'TWD')} ${escapeHtml(x.amount)}</div><div class="l">${escapeHtml(x.content)}${x.slots ? '｜'+escapeHtml(x.slots) : ''}</div></div><span class="badge ${x.status==='sent'||x.status==='done'?'':'q'}">${x.status==='sent'?'已送出':x.status==='lost'?'請核對':x.status==='done'?'已核對':inFlight.has(x.ts)?'送出中':'待送出'}</span></li>${x.status==='lost' ? `<li class="l" style="padding-top:0;border:none;color:var(--danger)"><span>這筆可能沒送到，請先問公司有沒有收到。有收到就按「已處理」；沒收到請重填一次，再按「已處理」。</span><button type="button" class="chip" style="flex:none;align-self:center" data-done="${Number(x.ts)}">已處理</button></li>` : x.err ? `<li class="l" style="padding-top:0;border:none;color:var(--danger)">錯誤：${escapeHtml(x.err)}</li>` : ''}`).join('')
+  el.hist.innerHTML = h.length ? h.map(x => `<li><div><div>${escapeHtml(x.date)}｜${escapeHtml(x.hours)} h｜${escapeHtml(x.currency || 'TWD')} ${escapeHtml(x.amount)}</div><div class="l">${escapeHtml(x.content)}${x.slots ? '｜'+escapeHtml(x.slots) : ''}</div></div><span class="badge ${x.status==='sent'||x.status==='done'?'':'q'}">${x.status==='sent'?'已送出':x.status==='lost'?'請核對':x.status==='done'?'已核對':inFlight.has(x.ts)?'送出中':'待送出'}</span></li>${x.status==='lost' ? `<li class="l" style="padding-top:0;border:none;color:var(--danger)"><span>這筆可能沒送到，請先問公司有沒有收到。有收到就按「已處理」；沒收到請重填一次，再按「已處理」。</span><button type="button" class="chip" style="flex:none;align-self:center" data-done="${Number(x.ts)}">已處理</button></li>` : x.err && !inFlight.has(x.ts) ? `<li class="l" style="padding-top:0;border:none;color:var(--danger)">網路不穩，沒有送出去。換個網路後按右上角「重送」，不用重填。</li>` : ''}`).join('')
     : '<li class="l">還沒有紀錄</li>';
 }
 el.hist.addEventListener('click', e => {
@@ -461,13 +463,13 @@ el.hist.addEventListener('click', e => {
   const h = store.get('history', []), it = h.find(x => String(x.ts) === ts); if (it){ it.status = 'done'; delete it.err; store.set('history', h); } renderHist();
 });
 function renderStatus(){
-  const q = store.get('queue', []).length;
-  const on = navigator.onLine;
+  const q = store.get('queue', []).length, on = navigator.onLine, busy = q > 0 && (flushing || inFlight.size > 0);
   el.dot.className = 'dot' + (on ? '' : ' off');
-  el.statusText.textContent = (on ? '連線中' : '離線') + (q ? `・待送 ${q} 筆` : '');
-  el.retry.style.display = q ? '' : 'none';
+  el.statusText.textContent = (on ? '連線中' : '離線') + (q ? (busy ? `・送出中 ${q} 筆` : `・待送 ${q} 筆`) : '');
+  el.retry.style.display = q && !busy ? '' : 'none';
+  $('pendMsg').textContent = q && !busy ? `前面填的有 ${q} 筆還沒送出，已存在這支手機。有網路時再打開這個 App 就會補送，右上角沒有「待送」才算送完。現在畫面上這筆要另外按「送出」。` : '';
 }
-async function retryQueue(){ el.retry.disabled = true; el.retry.textContent = '重送中…'; await flushQueue(true); el.retry.disabled = false; el.retry.textContent = '重送'; toast(store.get('queue', []).length ? '還是失敗，錯誤已列在下方' : '已全部送出'); }
+async function retryQueue(){ el.retry.disabled = true; el.retry.textContent = '重送中…'; await flushQueue(true); el.retry.disabled = false; el.retry.textContent = '重送'; toast(store.get('queue', []).length ? '還是沒送出去，請換個網路再試' : '已全部送出'); }
 
 // ===== 封面版本提示（iPhone 主畫面圖示不會自動更新）=====
 function maybeShowIconHint(isStandalone, isIOS){
@@ -479,7 +481,7 @@ function maybeShowIconHint(isStandalone, isIOS){
     const used = !!store.get('name', '') || store.get('history', []).length > 0;
     ver = used ? 1 : ICON_VERSION; store.set('iconAsk', ver);
   }
-  if (ver >= ICON_VERSION || !isIOS){ store.set('iconAsk', ICON_VERSION); return false; } // Android 會自動換圖，不提示
+  if (ver >= ICON_VERSION || !isIOS){ store.set('iconAsk', Math.max(ver, ICON_VERSION)); return false; } // Android 會自動換圖，不提示
   const show = on => { $('iconNotice').classList.toggle('show', on); $('iconLink').hidden = on; }; // 收起來時頁尾留「換新封面」，隨時可以換
   $('iconNoticeOk').onclick = () => { store.set('iconSnooze', todayLocal()); show(false); };
   $('iconLink').onclick = () => { show(true); window.scrollTo(0, 0); };
@@ -527,7 +529,7 @@ function unpackRecords(text){
 }
 // 合併不覆蓋：新 App 已經填的姓名、已送的紀錄都保留
 function importRecords(d){
-  const seen = new Set(), hist = store.get('history', []).concat(d.history.filter(x => x && Number.isFinite(x.ts) && ['sent', 'lost', 'done'].includes(x.status)))
+  const seen = new Set(), hist = store.get('history', []).concat(d.history.map(x => x && x.status === 'queued' ? { ...x, status:'lost' } : x).filter(x => x && Number.isFinite(x.ts) && ['sent', 'lost', 'done'].includes(x.status)))
     .filter(x => !seen.has(x.ts) && seen.add(x.ts)).sort((a, b) => b.ts - a.ts).slice(0, 30);
   if (!store.set('history', hist)) return false;
   store.set('contents', [...new Set(store.get('contents', []).concat(d.contents.filter(x => typeof x === 'string')))].slice(0, 12));
@@ -586,7 +588,9 @@ function maybeShowReinstall(isStandalone){
 
 // ===== UI 小工具 =====
 function openSheet(){ el.sheetBg.classList.add('show'); el.sheet.classList.add('show'); }
-function closeSheet(){ el.sheetBg.classList.remove('show'); el.sheet.classList.remove('show'); }
+function closeSheet(){ el.sheetBg.classList.remove('show'); el.sheet.classList.remove('show'); if (heldToast){ toast(heldToast); heldToast = ''; } }
+// 確認頁開著時先不跳前一筆的結果，免得被當成現在這筆
+let heldToast = ''; function resultToast(msg){ if (el.sheet.classList.contains('show')) heldToast = msg; else toast(msg); }
 let toastT; function toast(msg){ el.toast.textContent = msg; el.toast.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.toast.classList.remove('show'), 2600); }
 function escapeHtml(s){ return (s !== null && typeof s === 'object' ? '' : String(s)).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
