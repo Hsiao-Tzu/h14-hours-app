@@ -305,13 +305,15 @@ function dateIssue(date, slots){
   }
   return '';
 }
-// App 從背景叫回來時，沒手動改過的日期跟著換成今天（避免停在前一天）
-let dateTouched = false, touchedOn = '';
-el.date.addEventListener('input', () => { dateTouched = true; touchedOn = todayLocal(); });
+// App 從背景叫回來時，整張表單還空白才把日期換成今天；填了任何東西就不動，免得補填到一半日期被換掉。
+// 手動改過的日期 6 小時後失效（App 常駐背景好幾天時，不會一直停在上次補填的日期）
+let dateTouched = false, touchedAt = 0;
+el.date.addEventListener('input', () => { dateTouched = true; touchedAt = Date.now(); });
+const formBlank = () => !trip && ![el.content, el.amount, el.hours, ...el.slots.querySelectorAll('input')].some(i => i.value);
 document.addEventListener('visibilitychange', () => {
-  // 之前補填改過的日期只算當天有效：隔天切回來、表單又是空的，就換回今天
-  if (dateTouched && touchedOn !== todayLocal() && !el.content.value && !el.amount.value && !el.sheet.classList.contains('show')) dateTouched = false;
-  if (document.visibilityState === 'visible' && !dateTouched && !el.sheet.classList.contains('show')) el.date.value = todayLocal();
+  if (document.visibilityState !== 'visible' || !formBlank() || el.sheet.classList.contains('show')) return;
+  if (Date.now() - touchedAt > 6 * 3600e3) dateTouched = false;
+  if (!dateTouched) el.date.value = todayLocal();
 });
 
 // ===== 驗證 =====
