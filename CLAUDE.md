@@ -16,6 +16,13 @@
 - 有待送筆數時不放行，先送完再換（兩邊都留待送會重複送出）。
 - 換封面照舊：換圖＋`ICON_VERSION` +1。新增 localStorage 鍵時，要搬的記得加進 `packRecords`／`importRecords`。
 
+## 送出規則（2026-12-25，改動前先看）
+- 先存進 `queue` 再送，確定送成功才逐筆移除；寧可重複、不可漏送。回應讀不到（no-cors），逾時或中途關 App 可能重複一筆，靠回應表核對。
+- 隱藏表單備援只給 WebKit：Chrome 連不上時 iframe 錯誤頁也會觸發 load，會把沒送到的誤標成已送出。
+- 確認頁送的是開啟當下的快照 `confirming`，取消即作廢。提醒（幾天前／重疊／填過／合計不符）只顯示、不擋、不進資料。
+- 切回 App 時，整張表單空白才把日期換成今天。
+- 舊圖示（`iconAsk` < `ICON_VERSION`）不給「貼回舊紀錄」，否則會貼給自己再叫人刪掉唯一一份。
+
 ## 範圍鐵則
 - 純靜態：index.html + manifest.webmanifest + sw.js + 圖示，無後端、無金鑰。
 - 不新增任何 Google 端資源；表單結構若改（entry ID 變動），只改 index.html 的 FORMS / ENTRY 兩個常數。
